@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -44,6 +45,17 @@ public static class LevelProgress
             for (int i = 0; i < catalogue.Count; i++)
                 if (!catalogue.Get(i).isTutorial) return i;
             return 0;
+        }
+    }
+
+    //every PlayerPrefs key the level progress uses, for tools that need to put a save back as it was
+    public static IEnumerable<string> SaveKeys(int levelCount)
+    {
+        yield return UnlockedKey;
+        for (int i = 0; i < levelCount; i++)
+        {
+            yield return BestKeyPrefix + i;
+            yield return StarsKeyPrefix + i;
         }
     }
 
