@@ -24,6 +24,8 @@ public static class LevelPlaytest
     [Serializable]
     public class Sequence
     {
+        [Tooltip("Level index for this sequence; negative = the plan's level")]
+        public int level = -1;
         public List<Shot> shots = new List<Shot>();
     }
 
@@ -31,7 +33,9 @@ public static class LevelPlaytest
     public class Plan
     {
         public int level;
-        public float timeScale = 4f;
+        public float timeScale = 1f;
+        [Tooltip("Game seconds per rendered frame (Time.captureDeltaTime): one physics step per frame makes runs repeatable and as fast as the editor can draw")]
+        public float frameStep = 0.02f;
         public List<Sequence> sequences = new List<Sequence>();
     }
 
@@ -57,6 +61,8 @@ public static class LevelPlaytest
         public bool won;
         public bool over;
         public int score;
+        //a sequence with no shots is a spawn check: how far each piece of the level moved on its own
+        public List<string> drift = new List<string>();
     }
 
     //how long a shot may take to play out before we stop waiting, in game seconds
@@ -67,9 +73,11 @@ public static class LevelPlaytest
     //an exploding hog sits on its fuse for about a second after landing: never call it settled before this
     const float MinShotTime = 2.2f;
     const float LoadTimeout = 15f;
+    //a spawn check watches the untouched level this long, in game seconds
+    const float SpawnWatch = 3f;
 
 
-    enum Stage { Loading, Aiming, Flying, Settling, Done }
+    enum Stage { Loading, Aiming, Flying, Settling, Watching }
 
     static Plan _plan;
     static string _outPath;
@@ -83,41 +91,101 @@ public static class LevelPlaytest
     static bool _splitDone;
     static bool _impactLogged;
     static SequenceResult _current;
-    static HashSet<Enemy> _aliveBefore;
+    //hens standing before the shot, by name: a popped hen is destroyed before the shot is scored
+    static Dictionary<Enemy, string> _aliveBefore;
+    static Dictionary<Transform, (string name, Vector3 position)> _spawnPositions;
+    //the scene being replaced: LoadScene swaps scenes a frame later, so its objects must not be mistaken for the new level's
+    static GameManager _staleManager;
     static Dictionary<string, int> _savedInts;
     static float _savedTimeScale;
+    static float _savedCaptureDelta;
 
     public static bool Running => _plan != null;
+
+    static readonly Queue<(string plan, string output)> _queue = new Queue<(string, string)>();
+
+    //runs dir/name.plan.json into dir/name.jsonl for each name, one after the other. every plan is checked and
+    //every output emptied before the first one starts, so a bad plan never leaves stale results or a stuck queue
+    public static void RunQueue(string dir, params string[] names)
+    {
+        if (Running || _queue.Count > 0)
+            throw new InvalidOperationException("LevelPlaytest: a playtest is already running");
+        if (names.Length == 0)
+            throw new ArgumentException("LevelPlaytest: no plans to run");
+        var entries = new List<(string, string)>();
+        foreach (var name in names)
+        {
+            var planPath = Path.Combine(dir, name + ".plan.json");
+            if (!File.Exists(planPath)) throw new FileNotFoundException($"LevelPlaytest: no plan at {planPath}");
+            var planJson = File.ReadAllText(planPath);
+            Validate(planJson);
+            entries.Add((planJson, Path.Combine(dir, name + ".jsonl")));
+        }
+        foreach (var (_, output) in entries) File.WriteAllText(output, "");
+        foreach (var entry in entries) _queue.Enqueue(entry);
+        RunNext();
+    }
+
+    static void RunNext()
+    {
+        var (planJson, output) = _queue.Dequeue();
+        try
+        {
+            Run(planJson, output);
+        }
+        catch (Exception e)
+        {
+            _queue.Clear();
+            File.AppendAllText(output, "{\"error\":" + JsonString(e.Message) + "}\n");
+            throw;
+        }
+    }
 
     //plan is a JSON Plan; results go to outPath (overwritten), one JSON object per line, then a final {"done":true}
     public static void Run(string planJson, string outPath)
     {
-        if (!EditorApplication.isPlaying)
-            throw new InvalidOperationException("LevelPlaytest: enter play mode first");
         if (Running)
             throw new InvalidOperationException("LevelPlaytest: a playtest is already running");
-        var plan = JsonUtility.FromJson<Plan>(planJson);
-        if (plan == null || plan.sequences.Count == 0)
-            throw new ArgumentException("LevelPlaytest: the plan has no sequences");
+        var plan = Validate(planJson);
         var catalogue = LevelCatalogue.Load();
-        if (catalogue == null || plan.level < 0 || plan.level >= catalogue.Count)
-            throw new ArgumentException($"LevelPlaytest: no level {plan.level} in the catalogue");
-        if (plan.timeScale <= 0f || plan.timeScale > 10f)
-            throw new ArgumentException($"LevelPlaytest: timeScale {plan.timeScale} must be in (0, 10]");
 
         _plan = plan;
         _outPath = outPath;
         File.WriteAllText(outPath, "");
         SaveProgress(catalogue.Count);
         _savedTimeScale = Time.timeScale;
+        _savedCaptureDelta = Time.captureDeltaTime;
+        Time.captureDeltaTime = plan.frameStep;
         _seq = 0;
         StartSequence();
         EditorApplication.update += Tick;
         EditorApplication.playModeStateChanged += OnPlayModeChanged;
     }
 
+    static Plan Validate(string planJson)
+    {
+        if (!EditorApplication.isPlaying)
+            throw new InvalidOperationException("LevelPlaytest: enter play mode first");
+        var plan = JsonUtility.FromJson<Plan>(planJson);
+        if (plan == null || plan.sequences.Count == 0)
+            throw new ArgumentException("LevelPlaytest: the plan has no sequences");
+        var catalogue = LevelCatalogue.Load();
+        foreach (var sequence in plan.sequences)
+        {
+            var level = sequence.level < 0 ? plan.level : sequence.level;
+            if (catalogue == null || level < 0 || level >= catalogue.Count)
+                throw new ArgumentException($"LevelPlaytest: no level {level} in the catalogue");
+        }
+        if (plan.timeScale <= 0f || plan.timeScale > 10f)
+            throw new ArgumentException($"LevelPlaytest: timeScale {plan.timeScale} must be in (0, 10]");
+        if (plan.frameStep <= 0f || plan.frameStep > 0.1f)
+            throw new ArgumentException($"LevelPlaytest: frameStep {plan.frameStep} must be in (0, 0.1]");
+        return plan;
+    }
+
     public static void Abort()
     {
+        _queue.Clear();
         if (!Running) return;
         Append("{\"aborted\":true}");
         Finish();
@@ -130,10 +198,12 @@ public static class LevelPlaytest
 
     static void StartSequence()
     {
-        _current = new SequenceResult { level = _plan.level, sequence = _seq, shots = _plan.sequences[_seq].shots };
+        var sequence = _plan.sequences[_seq];
+        _current = new SequenceResult { level = sequence.level < 0 ? _plan.level : sequence.level, sequence = _seq, shots = sequence.shots };
         _shot = 0;
+        _staleManager = GameManager.Instance;
         Time.timeScale = _plan.timeScale;
-        LevelProgress.Play(_plan.level);
+        LevelProgress.Play(_current.level);
         Enter(Stage.Loading);
     }
 
@@ -168,14 +238,33 @@ public static class LevelPlaytest
         switch (_stage)
         {
             case Stage.Loading:
-                if (gm == null || thrower == null || grabber == null || gm.LevelIndex != _plan.level)
+                if (gm == null || gm == _staleManager || thrower == null || grabber == null || gm.LevelIndex != _current.level)
                 {
                     if (Time.time - _stageStart > LoadTimeout) throw new TimeoutException("level did not load");
+                    return;
+                }
+                if (_current.shots.Count == 0)
+                {
+                    _current.hensStart = Enemy.AliveCount;
+                    _spawnPositions = new Dictionary<Transform, (string, Vector3)>();
+                    foreach (var piece in LevelPieces(gm)) _spawnPositions[piece] = (piece.name, piece.position);
+                    Enter(Stage.Watching);
                     return;
                 }
                 if (!thrower.IsLoaded || grabber.locked) return;
                 if (_current.hensStart == 0) _current.hensStart = Enemy.AliveCount;
                 Enter(Stage.Aiming);
+                return;
+
+            case Stage.Watching:
+                if (Time.time - _stageStart < SpawnWatch) return;
+                foreach (var pair in _spawnPositions)
+                {
+                    if (pair.Key == null) { _current.drift.Add($"{pair.Value.name} gone"); continue; }
+                    var d = pair.Key.position - pair.Value.position;
+                    _current.drift.Add($"{pair.Key.name} dx {d.x:+0.000;-0.000} dy {d.y:+0.000;-0.000} rot {pair.Key.eulerAngles.z:0.0}");
+                }
+                EndSequence(gm);
                 return;
 
             case Stage.Aiming:
@@ -196,9 +285,9 @@ public static class LevelPlaytest
 
     static void FireShot(Thrower thrower, Grabber grabber, Shot shot)
     {
-        _aliveBefore = new HashSet<Enemy>();
+        _aliveBefore = new Dictionary<Enemy, string>();
         foreach (var e in Enemy.enemies)
-            if (e != null && !e.IsDead) _aliveBefore.Add(e);
+            if (e != null && !e.IsDead) _aliveBefore[e] = e.name;
 
         float pull = Mathf.Clamp(shot.pull, thrower.MinPull, thrower.MaxPull);
         Vector2 dir = new Vector2(Mathf.Cos(shot.angle * Mathf.Deg2Rad), Mathf.Sin(shot.angle * Mathf.Deg2Rad));
@@ -260,8 +349,8 @@ public static class LevelPlaytest
         }
 
         result.alive = Enemy.AliveCount;
-        foreach (var e in _aliveBefore)
-            if (e == null || e.IsDead) result.popped.Add(e == null ? "?" : e.name);
+        foreach (var pair in _aliveBefore)
+            if (pair.Key == null || pair.Key.IsDead) result.popped.Add(pair.Value);
         result.bossHp = BossHp();
 
         _shot++;
@@ -269,21 +358,33 @@ public static class LevelPlaytest
         bool won = Enemy.AliveCount == 0;
         if (over || won || outOfShots || (!HasStock() && !thrower.IsLoaded))
         {
-            _current.won = won;
-            _current.over = over;
-            _current.score = gm != null ? gm.Score : 0;
-            Append(JsonUtility.ToJson(_current));
-            _seq++;
-            if (_seq >= _plan.sequences.Count)
-            {
-                Append("{\"done\":true}");
-                Finish();
-                return;
-            }
-            StartSequence();
+            EndSequence(gm);
             return;
         }
         Enter(Stage.Aiming);
+    }
+
+    static void EndSequence(GameManager gm)
+    {
+        _current.won = Enemy.AliveCount == 0;
+        _current.over = gm != null && gm.IsOver;
+        _current.score = gm != null ? gm.Score : 0;
+        Append(JsonUtility.ToJson(_current));
+        _seq++;
+        if (_seq >= _plan.sequences.Count)
+        {
+            Append("{\"done\":true}");
+            Finish();
+            return;
+        }
+        StartSequence();
+    }
+
+    //every block and hen of the level's block set
+    static IEnumerable<Transform> LevelPieces(GameManager gm)
+    {
+        foreach (var rb in UnityEngine.Object.FindObjectsByType<Rigidbody2D>(FindObjectsSortMode.None))
+            if (rb.transform.parent != null && rb.transform.parent.name == gm.Level.blockSet.name) yield return rb.transform;
     }
 
     static bool HasStock() => UnityEngine.Object.FindFirstObjectByType<HogStock>().Count > 0;
@@ -310,8 +411,10 @@ public static class LevelPlaytest
         EditorApplication.update -= Tick;
         EditorApplication.playModeStateChanged -= OnPlayModeChanged;
         Time.timeScale = _savedTimeScale;
+        Time.captureDeltaTime = _savedCaptureDelta;
         RestoreProgress();
         _plan = null;
+        if (_queue.Count > 0 && EditorApplication.isPlaying) RunNext();
     }
 
     static void Append(string line) => File.AppendAllText(_outPath, line + "\n");

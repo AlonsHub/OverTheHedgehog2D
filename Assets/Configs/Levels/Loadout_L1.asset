@@ -14,4 +14,4 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::HogLoadout
   entries:
   - type: 0
-    amount: 4
+    amount: 5

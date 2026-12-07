@@ -13,9 +13,17 @@ MonoBehaviour:
   m_Name: Loadout_L3
   m_EditorClassIdentifier: Assembly-CSharp::HogLoadout
   entries:
-  - type: 0
-    amount: 2
-  - type: 1
-    amount: 2
   - type: 2
+    amount: 1
+  - type: 1
+    amount: 1
+  - type: 0
+    amount: 1
+  - type: 1
+    amount: 1
+  - type: 0
+    amount: 1
+  - type: 1
+    amount: 1
+  - type: 0
     amount: 1

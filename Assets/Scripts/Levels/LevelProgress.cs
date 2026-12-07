@@ -61,15 +61,20 @@ public static class LevelProgress
 
     public static int BestScore(int index) => PlayerPrefs.GetInt(BestKeyPrefix + index, 0);
 
-    //daisies: one for the win, more for doing it with hogs to spare (par is 1000 a hen)
-    public static int StarsFor(int score, int hensAtStart)
+    //daisies under a cleared level: one for the win, one more for each hog left over, this many at most
+    public const int MaxStars = 3;
+
+    public static int StarsForSpared(int sparedHogs)
     {
-        int par = Mathf.Max(1, hensAtStart) * 1000;
-        return score >= par + 1500 ? 3 : score >= par + 500 ? 2 : 1;
+        if (sparedHogs < 0)
+            throw new System.ArgumentOutOfRangeException(nameof(sparedHogs), sparedHogs, "LevelProgress: spared hogs can't be negative");
+        return Mathf.Min(MaxStars, 1 + sparedHogs);
     }
     public static int BestStars(int index) => PlayerPrefs.GetInt(StarsKeyPrefix + index, 0);
     public static void ReportStars(int index, int stars)
     {
+        if (stars < 1 || stars > MaxStars)
+            throw new System.ArgumentOutOfRangeException(nameof(stars), stars, $"LevelProgress: a win earns 1 to {MaxStars} daisies");
         if (stars <= BestStars(index)) return;
         PlayerPrefs.SetInt(StarsKeyPrefix + index, stars);
         PlayerPrefs.Save();

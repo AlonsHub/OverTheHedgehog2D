@@ -29,7 +29,10 @@ public class GameManager : MonoBehaviour
     public LevelDefinition Level { get; private set; }
     public int LevelIndex { get; private set; }
     public bool IsOver { get; private set; }
-    public int HensAtStart => _hensAtStart;
+    //every hen is down: read straight from the hens, so it is true the moment the last one pops
+    bool HensCleared => _hensAtStart > 0 && Enemy.AliveCount == 0;
+    //once the last hen is down the level is won: nothing more is thrown, so every hog still in hand counts as spared
+    public bool AcceptsThrows => !IsOver && !HensCleared;
     //the space the level's structure (blocks and hens) takes up as it spawns. the camera frames it and the
     //right wall stands off it
     public Bounds BlockSetBounds { get; private set; }
@@ -120,7 +123,7 @@ public class GameManager : MonoBehaviour
             return;
         }
 
-        if (_hensAtStart > 0 && Enemy.AliveCount == 0)
+        if (HensCleared)
         {
             _endingWithWin = true;
             _endTimer = winDelay;
@@ -133,10 +136,7 @@ public class GameManager : MonoBehaviour
     }
 
     //nothing left to throw and nothing still flying
-    bool OutOfHogs =>
-        stock.Count == 0 &&
-        !thrower.IsLoaded && !thrower.IsLoading && !thrower.IsThrowing &&
-        Hog.airborne.Count == 0;
+    bool OutOfHogs => thrower.HogsLeft == 0 && !thrower.IsThrowing && Hog.airborne.Count == 0;
 
     public void AddScore(int amount)
     {
@@ -159,21 +159,22 @@ public class GameManager : MonoBehaviour
     {
         IsOver = true;
 
-        int spared = stock.Count + (thrower.IsLoaded || thrower.IsLoading ? 1 : 0);
-        int bonus = spared * bonusPerSparedHog;
+        var spared = thrower.HogsLeft;
+        var bonus = spared * bonusPerSparedHog;
         Score += bonus;
         ScoreChanged?.Invoke(Score);
 
-        bool record = LevelProgress.ReportScore(LevelIndex, Score);
-        LevelProgress.ReportStars(LevelIndex, LevelProgress.StarsFor(Score, HensAtStart));
+        var stars = LevelProgress.StarsForSpared(spared);
+        var record = LevelProgress.ReportScore(LevelIndex, Score);
+        LevelProgress.ReportStars(LevelIndex, stars);
         LevelProgress.Unlock(LevelIndex + 1);
 
-        resultWindow.Show(true, Score, LevelProgress.BestScore(LevelIndex), record, bonus, LevelProgress.HasNext);
+        resultWindow.Show(true, Score, LevelProgress.BestScore(LevelIndex), record, bonus, LevelProgress.HasNext, stars);
     }
 
     void Lose()
     {
         IsOver = true;
-        resultWindow.Show(false, Score, LevelProgress.BestScore(LevelIndex), false, 0, false);
+        resultWindow.Show(false, Score, LevelProgress.BestScore(LevelIndex), false, 0, false, 0);
     }
 }

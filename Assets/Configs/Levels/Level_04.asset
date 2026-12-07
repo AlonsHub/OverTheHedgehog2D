@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: Level_04
   m_EditorClassIdentifier: Assembly-CSharp::LevelDefinition
   title: Potting Shelves
-  blurb: Hens on every shelf. Tap a cluster hog mid-air to shower them.
+  blurb: 'Tap early: the minis rain down and to the right, onto the hens.'
   blockSet: {fileID: 8558208184051131535, guid: eafef49c7e93c8f419ffaf7eecaf43dc, type: 3}
   blockSetPosition: {x: 2.63, y: -3.968, z: 0}
   loadout: {fileID: 11400000, guid: c29a12b711adf7d46aaecab665eb2e9d, type: 2}

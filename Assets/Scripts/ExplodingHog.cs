@@ -9,6 +9,9 @@ public class ExplodingHog : Hog
     [SerializeField] private float explosionForce = 5f;
     [Tooltip("Hens inside this radius pop outright, no need to knock them over")]
     [SerializeField] private float lethalRadius = 2f;
+    public float ExplosionRadius => explosionRadius;
+    public float ExplosionForce => explosionForce;
+    public float LethalRadius => lethalRadius;
     [Tooltip("Wooden posts and beams inside this radius splinter; crates only get shoved")]
     [SerializeField] private float shatterRadius = 3f;
     [SerializeField] private GameObject explosionVfx;

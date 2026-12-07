@@ -190,6 +190,22 @@ public static partial class ContentBuilder
     const float HudRowBottom = -100f;
     static readonly Vector2 RestartSize = new Vector2(264f, 93f);
 
+    //the advice plank's slot, top centre hanging from the HUD row: the tutorial hints and the level card take
+    //turns in it. 720 wide so it clears the Restart pill down to a 1.23:1 screen; anything narrower gets the web
+    //page's "make the window wider" card
+    static readonly Vector2 AdvicePlankSize = new Vector2(720f, 190f);
+    const float AdvicePlankTop = HudRowBottom;
+    //the level card's blurb box holds 3 lines of 30px text (about 38 characters each); BuildLevels refuses longer blurbs
+    const int LevelCardBlurbMaxLength = 80;
+
+    static Image AdvicePlank(Transform parent)
+    {
+        var plank = ImageAt("Plank", parent, UiSprite("Panel_Planks"), new Vector2(0.5f, 1f), new Vector2(0f, AdvicePlankTop - AdvicePlankSize.y * 0.5f), AdvicePlankSize, false);
+        plank.type = Image.Type.Sliced;
+        plank.pixelsPerUnitMultiplier = 3f;
+        return plank;
+    }
+
     public static void BuildGameSceneUI()
     {
         var scene = EditorSceneManager.OpenScene("Assets/Scenes/GameScene.unity", OpenSceneMode.Single);
@@ -326,8 +342,8 @@ public static partial class ContentBuilder
 
         var title = Label("Title", p, "Level clear!", 64, Ink, new Vector2(0.5f, 1f), new Vector2(0f, -95f), new Vector2(800f, 90f));
         var daisy = DaisySprites();
-        var stars = new Image[3];
-        for (int i = 0; i < 3; i++)
+        var stars = new Image[LevelProgress.MaxStars];
+        for (int i = 0; i < LevelProgress.MaxStars; i++)
         {
             stars[i] = ImageAt($"Star_{i + 1}", p, daisy.earned, new Vector2(0.5f, 1f), new Vector2((i - 1) * 120f, -190f), new Vector2(i == 1 ? 120f : 100f, i == 1 ? 120f : 100f));
         }
@@ -356,27 +372,23 @@ public static partial class ContentBuilder
         rso.FindProperty("earnedSprite").objectReferenceValue = daisy.earned;
         rso.FindProperty("unearnedSprite").objectReferenceValue = daisy.unearned;
         var starsProp = rso.FindProperty("stars");
-        starsProp.arraySize = 3;
-        for (int i = 0; i < 3; i++) starsProp.GetArrayElementAtIndex(i).objectReferenceValue = stars[i];
+        starsProp.arraySize = LevelProgress.MaxStars;
+        for (int i = 0; i < LevelProgress.MaxStars; i++) starsProp.GetArrayElementAtIndex(i).objectReferenceValue = stars[i];
         rso.ApplyModifiedPropertiesWithoutUndo();
         rwGo.SetActive(false);
 
-        //tutorial plank: top centre under the HUD row, only wakes up on tutorial levels. the holder covers the
-        //safe area so everything in it anchors to the screen, never to a point. 720 wide so it clears the Restart
-        //pill down to a 1.23:1 screen; anything narrower gets the web page's "make the window wider" card
+        //tutorial plank: the advice slot, only wakes up on tutorial levels. the holder covers the safe area so
+        //everything in it anchors to the screen, never to a point
         DestroyAllNamed("TutorialHints");
         var tutGo = UiObject("TutorialHints", safe);
         var tutRt = Rect(tutGo, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
         tutRt.offsetMin = Vector2.zero; tutRt.offsetMax = Vector2.zero;
-        const float plankWidth = 720f, plankHeight = 190f, plankTop = HudRowBottom;
-        var plank = ImageAt("Plank", tutGo.transform, UiSprite("Panel_Planks"), new Vector2(0.5f, 1f), new Vector2(0f, plankTop - plankHeight * 0.5f), new Vector2(plankWidth, plankHeight), false);
-        plank.type = Image.Type.Sliced;
-        plank.pixelsPerUnitMultiplier = 3f;
+        var plank = AdvicePlank(tutGo.transform);
         //Next sits inside the plank's right end; the hint fills the rest
         var next = ButtonAt("NextButton", plank.transform, UiSprite("Button_Green"), "Next  >", new Vector2(1f, 0.5f), new Vector2(-142f, 0f), new Vector2(225f, 96f), 34);
         var hintText = Label("Hint", plank.transform, "", 30, Ink, new Vector2(0.5f, 0.5f), new Vector2(-117f, 6f), new Vector2(405f, 150f));
         //skip the whole lesson: hangs under the plank's right end, out of the way of the slingshot
-        var skipAll = ButtonAt("SkipTutorialButton", tutGo.transform, UiSprite("Button_Terracotta"), "Skip tutorial", new Vector2(0.5f, 1f), new Vector2(plankWidth * 0.5f, plankTop - plankHeight - 10f), new Vector2(330f, 93f), 33);
+        var skipAll = ButtonAt("SkipTutorialButton", tutGo.transform, UiSprite("Button_Terracotta"), "Skip tutorial", new Vector2(0.5f, 1f), new Vector2(AdvicePlankSize.x * 0.5f, AdvicePlankTop - AdvicePlankSize.y - 10f), new Vector2(330f, 93f), 33);
         ((RectTransform)skipAll.transform).pivot = new Vector2(1f, 1f);
         //the pointing hand lives in the world so it can hover next to hogs and hens
         DestroyAllNamed("TutorialPointer");
@@ -443,6 +455,23 @@ public static partial class ContentBuilder
         iso.FindProperty("grabber").objectReferenceValue = Object.FindFirstObjectByType<Grabber>();
         iso.FindProperty("fitter").objectReferenceValue = fitter;
         iso.ApplyModifiedPropertiesWithoutUndo();
+
+        //level card: the level's title and one idea on the advice plank until the first press. the tutorial keeps
+        //the plank for its hints, so the two never share the slot at the same time
+        DestroyAllNamed("LevelCard");
+        var cardGo = UiObject("LevelCard", safe);
+        var cardRt = Rect(cardGo, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+        cardRt.offsetMin = Vector2.zero; cardRt.offsetMax = Vector2.zero;
+        var cardPlank = AdvicePlank(cardGo.transform);
+        var cardTitle = Label("Title", cardPlank.transform, "", 36, Ink, new Vector2(0.5f, 0.5f), new Vector2(0f, 56f), new Vector2(640f, 44f));
+        var cardBlurb = Label("Blurb", cardPlank.transform, "", 30, Ink, new Vector2(0.5f, 0.5f), new Vector2(0f, -22f), new Vector2(640f, 108f));
+        var card = cardGo.AddComponent<LevelCard>();
+        var cso = new SerializedObject(card);
+        cso.FindProperty("panel").objectReferenceValue = cardPlank.rectTransform;
+        cso.FindProperty("titleLabel").objectReferenceValue = cardTitle;
+        cso.FindProperty("blurbLabel").objectReferenceValue = cardBlurb;
+        cso.FindProperty("bossIntro").objectReferenceValue = intro;
+        cso.ApplyModifiedPropertiesWithoutUndo();
 
         EnsureEventSystem();
         EditorSceneManager.MarkSceneDirty(scene);
@@ -519,8 +548,8 @@ public static partial class ContentBuilder
         var badge = ImageAt("BossBadge", go.transform, UiSprite("Star"), new Vector2(1f, 1f), new Vector2(-10f, -10f), new Vector2(64f, 64f));
         //three daisies in a row just under the pot rim
         var nodeDaisy = DaisySprites();
-        var nodeStars = new Image[3];
-        for (int i = 0; i < 3; i++)
+        var nodeStars = new Image[LevelProgress.MaxStars];
+        for (int i = 0; i < LevelProgress.MaxStars; i++)
             nodeStars[i] = ImageAt($"Star_{i + 1}", go.transform, nodeDaisy.earned, new Vector2(0.5f, 0f), new Vector2((i - 1) * 46f, -16f), new Vector2(38f, 38f));
 
         AddButtonSounds(go.transform);
@@ -534,8 +563,8 @@ public static partial class ContentBuilder
         so.FindProperty("bestLabel").objectReferenceValue = bestT;
         so.FindProperty("bossBadge").objectReferenceValue = badge.gameObject;
         var nodeStarsProp = so.FindProperty("stars");
-        nodeStarsProp.arraySize = 3;
-        for (int i = 0; i < 3; i++) nodeStarsProp.GetArrayElementAtIndex(i).objectReferenceValue = nodeStars[i];
+        nodeStarsProp.arraySize = LevelProgress.MaxStars;
+        for (int i = 0; i < LevelProgress.MaxStars; i++) nodeStarsProp.GetArrayElementAtIndex(i).objectReferenceValue = nodeStars[i];
         so.FindProperty("earnedSprite").objectReferenceValue = nodeDaisy.earned;
         so.FindProperty("unearnedSprite").objectReferenceValue = nodeDaisy.unearned;
         so.ApplyModifiedPropertiesWithoutUndo();
@@ -645,8 +674,10 @@ public static partial class ContentBuilder
         BuildHogPrefabs();
         BuildEnemyPrefabs();
         ReplaceEnemiesInBlockSets();
-        //BuildBlockSets() is deliberately not here: the block set prefabs are hand-tuned now and a rebuild
-        //would throw those layouts away. run it on its own if a set really needs regenerating
+        //BuildBlockSets() is deliberately not here: the generated sets can be hand-tuned after a build and a
+        //rebuild would throw that away. run it on its own if a set really needs regenerating. every set, hand-placed
+        //or generated, must still rest on its supports
+        VerifyBlockSets();
         SkinBlockSets();
         BuildLevels();
         BuildStartMenu();

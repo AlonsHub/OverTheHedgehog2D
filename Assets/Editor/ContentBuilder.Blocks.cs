@@ -36,8 +36,12 @@ public static partial class ContentBuilder
     //import a trimmed beam/post so its sliced borders sit on the long axis
     static Sprite ImportBlockSprite(string path, bool horizontal)
     {
-        var tex = LoadOrThrow<Texture2D>(path);
-        float cap = (horizontal ? tex.width : tex.height) * BlockCapFraction;
+        LoadOrThrow<Texture2D>(path);
+        //sprite borders are in source pixels: the imported texture can be smaller (max size cap), so measure the file
+        var importer = AssetImporter.GetAtPath(path) as TextureImporter;
+        if (importer == null) throw new System.InvalidOperationException($"{path} is not imported as a texture");
+        importer.GetSourceTextureWidthAndHeight(out var width, out var height);
+        float cap = (horizontal ? width : height) * BlockCapFraction;
         var border = horizontal ? new Vector4(cap, 0f, cap, 0f) : new Vector4(0f, cap, 0f, cap);
         SpriteSheetImporter.ImportSingle(path, 100f, null, true, border);
         return LoadOrThrow<Sprite>(path);
@@ -136,7 +140,7 @@ public static partial class ContentBuilder
         foreach (string name in BlockSetNames)
         {
             string path = $"{PrefabDir}/{name}.prefab";
-            if (AssetDatabase.LoadAssetAtPath<GameObject>(path) == null) continue;
+            LoadOrThrow<GameObject>(path);
             var root = PrefabUtility.LoadPrefabContents(path);
             int skinned = 0;
             foreach (Transform c in root.transform)
@@ -156,8 +160,6 @@ public static partial class ContentBuilder
         AssetDatabase.SaveAssets();
     }
 
-    public static readonly string[] BlockSetNames = { "BlockSet_01", "BlockSet_02", "BlockSet_03", "BlockSet_04", "BlockSet_Boss", "BlockSet_Tutorial" };
-
     //hand edits in the prefabs sometimes move or stretch the GFX child instead of the block root, which
     //leaves the collider somewhere else than the wood. this makes each GFX the truth: the root is moved,
     //rotated and scaled onto the GFX's visual rect (collider reset to a unit box), a second GFX under one
@@ -168,7 +170,7 @@ public static partial class ContentBuilder
         foreach (string name in BlockSetNames)
         {
             string path = $"{PrefabDir}/{name}.prefab";
-            if (AssetDatabase.LoadAssetAtPath<GameObject>(path) == null) continue;
+            LoadOrThrow<GameObject>(path);
             var root = PrefabUtility.LoadPrefabContents(path);
             var blocks = new System.Collections.Generic.List<Transform>();
             foreach (Transform c in root.transform)

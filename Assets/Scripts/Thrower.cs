@@ -19,6 +19,9 @@ public class Thrower : MonoBehaviour
     public bool IsLoading => !isLoaded && loadedHog != null && !IsThrowing;
     //between letting go and the next hog being loaded: the band is snapping, the hog is on its way
     public bool IsThrowing { get; private set; }
+    //hogs the player can still throw: the ones waiting in line plus the one in (or hopping into) the pouch.
+    //the HUD counter shows it and the win counts it as spared
+    public int HogsLeft => stock.Count + (IsLoaded || IsLoading ? 1 : 0);
     //[SerializeField] private bool ;
     [SerializeField] public float throwForce;
     [Tooltip("Furthest the pouch can be pulled from the anchor, in world units. Caps throw power so it is the same on every screen")]

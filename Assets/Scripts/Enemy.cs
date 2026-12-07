@@ -60,6 +60,7 @@ public class Enemy : MonoBehaviour
 
     public bool IsDead => _dying;
     public int HitPoints => _hp;
+    public float CrushSpeed => crushSpeed;
 
     void Awake()
     {
@@ -99,8 +100,9 @@ public class Enemy : MonoBehaviour
             return;
         }
 
-        //something heavy landed on us / we got knocked into a block. the ground itself (no rigidbody)
-        //never hurts, and neither does settling into place right after spawning
+        //something heavy landed on us, we got knocked into a block, or we landed hard on a painted ground tile
+        //(they carry a static body). a collider with no body (the wide floor under the garden) never hurts, and
+        //neither does settling into place right after spawning
         if (collision.rigidbody == null) return;
         if (Time.time - _spawnTime < settleGrace) return;
         if (collision.relativeVelocity.magnitude >= crushSpeed)

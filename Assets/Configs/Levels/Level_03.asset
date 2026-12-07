@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: Level_03
   m_EditorClassIdentifier: Assembly-CSharp::LevelDefinition
   title: The Big Trellis
-  blurb: A whole trellis of hens. Time to go boom.
+  blurb: Cluster hog first! Tap anywhere while it flies to split it.
   blockSet: {fileID: 8368711659195324129, guid: 8598462244d4619439b2891b78fe717d, type: 3}
   blockSetPosition: {x: 2.63, y: -3.968, z: 0}
   loadout: {fileID: 11400000, guid: 308a082fa1c1a4b40a20997aa4f8a775, type: 2}

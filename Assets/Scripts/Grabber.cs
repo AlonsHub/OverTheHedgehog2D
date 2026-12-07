@@ -28,11 +28,13 @@ public class Grabber : MonoBehaviour
         }
         if (m_Camera == null || thrower == null || trajectory == null)
             throw new MissingReferenceException($"Grabber on {name} needs a camera, a thrower and a trajectory");
+        if (GameManager.Instance == null)
+            throw new MissingReferenceException($"Grabber on {name} needs a GameManager in the scene: it decides when throws are allowed");
     }
 
     private void OnMouseDown()
     {
-        if (thrower.IsLoaded && !locked)
+        if (thrower.IsLoaded && !locked && GameManager.Instance.AcceptsThrows)
         {
             transform.DOKill();
             isGrabbing = true;
@@ -71,8 +73,9 @@ public class Grabber : MonoBehaviour
         isGrabbing = false;
         trajectory.Hide();
 
-        //a tap or a tiny tug is not a throw: the pouch springs back with the hog still in it
-        if (Vector3.Distance(thrower.anchor.position, transform.position) < thrower.MinPull)
+        //a tap or a tiny tug is not a throw, and once the level is won nothing more is thrown: the pouch springs
+        //back with the hog still in it
+        if (!GameManager.Instance.AcceptsThrows || Vector3.Distance(thrower.anchor.position, transform.position) < thrower.MinPull)
         {
             transform.DOMove(thrower.anchor.position, springBackSeconds).SetEase(Ease.OutBack).SetLink(gameObject);
             return;

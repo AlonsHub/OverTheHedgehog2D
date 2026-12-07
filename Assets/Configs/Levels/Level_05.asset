@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: Level_05
   m_EditorClassIdentifier: Assembly-CSharp::LevelDefinition
   title: The Coop
-  blurb: The big rooster himself. He takes three good hits.
+  blurb: Blast the coop open. The big rooster needs several good hits.
   blockSet: {fileID: 3610918197953563763, guid: 01e8b75e92e190449b2c7e8d17c8d303, type: 3}
   blockSetPosition: {x: 2.63, y: -3.968, z: 0}
   loadout: {fileID: 11400000, guid: c7f35b23af791094f970130c24c20c84, type: 2}

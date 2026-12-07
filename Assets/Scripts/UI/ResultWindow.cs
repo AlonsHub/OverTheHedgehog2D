@@ -34,8 +34,15 @@ public class ResultWindow : MonoBehaviour
         mapButton?.onClick.AddListener(LevelProgress.OpenMap);
     }
 
-    public void Show(bool won, int score, int best, bool isRecord, int bonus, bool hasNext)
+    public void Show(bool won, int score, int best, bool isRecord, int bonus, bool hasNext, int earnedStars)
     {
+        if (stars == null || stars.Length != LevelProgress.MaxStars)
+            throw new MissingReferenceException($"ResultWindow on {name} needs exactly {LevelProgress.MaxStars} daisy images");
+        var minStars = won ? 1 : 0;
+        var maxStars = won ? LevelProgress.MaxStars : 0;
+        if (earnedStars < minStars || earnedStars > maxStars)
+            throw new System.ArgumentOutOfRangeException(nameof(earnedStars), earnedStars, $"ResultWindow: a win shows 1 to {LevelProgress.MaxStars} daisies, a loss none");
+
         gameObject.SetActive(true);
         //the HUD restart pill has no job once the results are up; Play again covers it
         var restart = FindFirstObjectByType<RestartButton>();
@@ -54,18 +61,17 @@ public class ResultWindow : MonoBehaviour
         if (recordLabel) recordLabel.gameObject.SetActive(won && isRecord);
         if (nextButton) nextButton.gameObject.SetActive(won && hasNext);
 
-        //stars: one for the win, more for doing it with hogs to spare
-        int earned = won ? LevelProgress.StarsFor(score, GameManager.Instance != null ? GameManager.Instance.HensAtStart : 1) : 0;
+        //the daisies GameManager worked out for this result
         for (int i = 0; i < stars.Length; i++)
         {
             if (stars[i] == null) continue;
             stars[i].gameObject.SetActive(true);
             //an open daisy for each one earned, a closed bud for the rest
-            if (earnedSprite != null && unearnedSprite != null) stars[i].sprite = i < earned ? earnedSprite : unearnedSprite;
-            stars[i].color = i < earned ? Color.white : new Color(0.85f, 0.85f, 0.8f, 0.9f);
+            if (earnedSprite != null && unearnedSprite != null) stars[i].sprite = i < earnedStars ? earnedSprite : unearnedSprite;
+            stars[i].color = i < earnedStars ? Color.white : new Color(0.85f, 0.85f, 0.8f, 0.9f);
             stars[i].transform.localScale = Vector3.zero;
             stars[i].transform.DOScale(1f, 0.35f).SetEase(Ease.OutBack).SetDelay(dropDuration + 0.15f * i).SetUpdate(true).SetLink(gameObject);
-            if (i < earned) Sfx.PlayDelayed("star", dropDuration + 0.15f * i, 1f);
+            if (i < earnedStars) Sfx.PlayDelayed("star", dropDuration + 0.15f * i, 1f);
         }
 
         //swing in from above

@@ -12,9 +12,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e6ec950f654457743aef4f2f0786387b, type: 3}
   m_Name: Level_01
   m_EditorClassIdentifier: Assembly-CSharp::LevelDefinition
-  title: The Garden Gate
-  blurb: Two hens on a wobbly stand. Knock them off.
-  blockSet: {fileID: 8368711659195324129, guid: 03493a1035d9fad4a9727262fd42c047, type: 3}
+  title: Open Lawn
+  blurb: Hens out in the open. Pull back, aim and bonk them!
+  blockSet: {fileID: 9098027859559751292, guid: 555013f8b758ecf4fb3d0bfe3752aa0f, type: 3}
   blockSetPosition: {x: 2.63, y: -3.968, z: 0}
   loadout: {fileID: 11400000, guid: 3c853081ed5f88e45832d523b68e8252, type: 2}
   isBoss: 0

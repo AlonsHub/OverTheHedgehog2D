@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using DG.Tweening;
 using UnityEngine;
@@ -13,6 +14,9 @@ public class BossIntro : MonoBehaviour
     [SerializeField] private float holdSeconds = 1.4f;
     [SerializeField] private float pullBackSeconds = 1.6f;
     [SerializeField] private string stingSound = "boss_hit";
+
+    //raised once the camera is home and the slingshot is free: the level card waits for it
+    public event Action Finished;
 
     void Awake()
     {
@@ -51,5 +55,6 @@ public class BossIntro : MonoBehaviour
         fitter.ApplyHome();
         fitter.Hold = false;
         grabber.locked = false;
+        Finished?.Invoke();
     }
 }
