@@ -33,7 +33,7 @@ public class TutorialHints : MonoBehaviour
     {
         new Step { text = "Drag the hedgehog back, aim with the dotted line, and let go!", pointAt = Target.LoadedHog },
         new Step { text = "Pop every hen to clear the garden. Hogs you don't need are worth bonus points!", pointAt = Target.NearestHen },
-        new Step { text = "This red one goes BOOM a moment after it lands. Drop it right next to a hen!", pointAt = Target.LoadedHog },
+        new Step { text = "This red one goes BOOM! Tap while it flies to light the fuse, or it lights when it hits something.", pointAt = Target.LoadedHog },
         new Step { text = "A cluster hog! Launch it, then tap anywhere while it's flying to split it into five.", pointAt = Target.LoadedHog },
         new Step { text = "TAP NOW to split it!", pointAt = Target.FlyingCluster },
         new Step { text = "The minis rain down and to the right. Now finish off the hens!", pointAt = Target.NearestHen },
@@ -82,7 +82,7 @@ public class TutorialHints : MonoBehaviour
         }
 
         if (_thrower.IsThrowing) _thrownOnce = true;
-        //a hog can fly right past Skip: taps meant for the hog (splitting a cluster) must not skip the lesson
+        //a hog can fly right past Skip: taps meant for the hog (splitting a cluster, lighting a fuse) must not skip the lesson
         if (skipTutorialButton != null) skipTutorialButton.interactable = !_thrower.IsThrowing && Hog.airborne.Count == 0;
         Hog flyingCluster = FlyingCluster();
         if (flyingCluster != null) _clusterFlew = true;

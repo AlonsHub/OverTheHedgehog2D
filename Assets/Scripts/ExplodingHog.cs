@@ -1,7 +1,8 @@
 using DG.Tweening;
 using UnityEngine;
 
-//lands, sits there puffing up its cheeks for a beat, then goes off
+//tap anywhere while it flies (or let it hit something) to light the fuse: it puffs up its cheeks for a
+//beat, still bouncing about, then goes off
 public class ExplodingHog : Hog
 {
     [Header("Explosion")]
@@ -15,21 +16,37 @@ public class ExplodingHog : Hog
     [Tooltip("Wooden posts and beams inside this radius splinter; crates only get shoved")]
     [SerializeField] private float shatterRadius = 3f;
     [SerializeField] private GameObject explosionVfx;
-    [Tooltip("Delay between landing and going off, gives the impact anim its puff-up beat")]
+    [Tooltip("Delay between lighting the fuse (a tap in the air, or the first hit) and going off, gives the impact anim its puff-up beat")]
+    [Min(0f)]
     [SerializeField] private float fuseDelay = 0.8f;
     [Tooltip("How much the hog swells while the fuse burns; the tell that it is about to go")]
     [SerializeField] private float puffScale = 1.3f;
     [SerializeField] private Color puffTint = new Color(1f, 0.75f, 0.7f);
 
+    bool _lit = false;
+
+    protected override void Update()
+    {
+        base.Update();
+        if (_lit || !IsFlying) return;
+
+        if (TappedThisFrame())
+            LightFuse();
+    }
+
+    //no popcorn for this one: it keeps bouncing and rolling while the fuse burns, then goes off
+    //wherever it ended up. a hit with no tap before it lights the fuse
     public override void Impact()
     {
-        //no popcorn for this one: it stays where it landed and the impact anim carries it to the bang
-        anim.SetTrigger("Impact");
-        rb.linearVelocity = Vector2.zero;
-        rb.angularVelocity = 0f;
-        rb.bodyType = RigidbodyType2D.Kinematic;
-        col.enabled = false;
+        LightFuse();
+    }
 
+    void LightFuse()
+    {
+        if (_lit) return;
+        _lit = true;
+
+        anim.SetTrigger("Impact");
         Sfx.Play("fuse");
         //swell and flush over the fuse, with a quickening wobble, then a bright blink right before the bang
         var gfx = anim.transform;
@@ -43,11 +60,15 @@ public class ExplodingHog : Hog
             DOTween.Sequence().SetLink(gameObject)
                 .Append(sr.DOColor(puffTint, fuseDelay * 0.8f))
                 .Append(sr.DOColor(new Color(1.6f, 1.5f, 1.3f, 1f), fuseDelay * 0.2f));
-        Invoke(nameof(Explode), fuseDelay);
+        DOVirtual.DelayedCall(fuseDelay, Explode, false).SetLink(gameObject);
     }
 
     void Explode()
     {
+        //the husk is gone in the flash: nothing may bump into it, and the blast shouldn't find it
+        col.enabled = false;
+        rb.simulated = false;
+
         Vector3 at = transform.position;
         Collider2D[] colliders = Physics2D.OverlapCircleAll(at, explosionRadius);
         var planks = new System.Collections.Generic.HashSet<Splinterable>();

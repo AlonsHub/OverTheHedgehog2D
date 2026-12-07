@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using DG.Tweening;
 using UnityEngine;
+using UnityEngine.EventSystems;
 
 public class Hog : MonoBehaviour
 {
@@ -24,6 +25,9 @@ public class Hog : MonoBehaviour
     [SerializeField] private string popSound = "hog_pop";
 
     [Header("Death pop")]
+    [Tooltip("Seconds between the first hit and being blown away. Physics keeps the hog meanwhile, so it bounces and rolls into whatever is next")]
+    [Min(0f)]
+    [SerializeField] private float blowAwayDelay = 1f;
     [Tooltip("Launch velocity off the impact point, units/sec. Negative x = knocked back the way it came, y = up. Gravity takes it from there")]
     [SerializeField] private Vector2 popVelocity = new Vector2(-3f, 8f);
     [Tooltip("Units/sec towards the camera (looms) or away from it (shrinks)")]
@@ -68,7 +72,7 @@ public class Hog : MonoBehaviour
         Impact();
     }
 
-    void Update()
+    protected virtual void Update()
     {
         //fell off the world without ever hitting anything
         if (_launched && !_impacted && transform.position.y < killY)
@@ -166,10 +170,20 @@ public class Hog : MonoBehaviour
             airborne.Add(this);
     }
 
+    //first hit: stays loose for blowAwayDelay, bouncing and rolling, then gets blown away
     public virtual void Impact()
     {
         anim.SetTrigger("Impact");
-        PopOff();
+        DOVirtual.DelayedCall(blowAwayDelay, () => PopOff(), false).SetLink(gameObject);
+    }
+
+    //a tap anywhere this frame, except on a button: that tap belongs to the button
+    protected static bool TappedThisFrame()
+    {
+        if (!Input.GetMouseButtonDown(0)) return false;
+        var events = EventSystem.current;
+        if (events == null) return true; //no UI in the scene to tap on
+        return Input.touchCount > 0 ? !events.IsPointerOverGameObject(Input.GetTouch(0).fingerId) : !events.IsPointerOverGameObject();
     }
 
     //popcorn: knocked back off whatever we hit and up, then gravity bends that into an arc while it

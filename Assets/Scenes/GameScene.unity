@@ -6495,8 +6495,8 @@ MonoBehaviour:
   - text: Pop every hen to clear the garden. Hogs you don't need are worth bonus
       points!
     pointAt: 2
-  - text: This red one goes BOOM a moment after it lands. Drop it right next to a
-      hen!
+  - text: This red one goes BOOM! Tap while it flies to light the fuse, or it lights
+      when it hits something.
     pointAt: 1
   - text: A cluster hog! Launch it, then tap anywhere while it's flying to split
       it into five.

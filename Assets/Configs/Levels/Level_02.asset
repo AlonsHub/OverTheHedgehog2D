@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: Level_02
   m_EditorClassIdentifier: Assembly-CSharp::LevelDefinition
   title: Fence Post
-  blurb: The red hog goes BOOM after it lands. Drop it next to the hens!
+  blurb: Tap while the red hog flies to light its fuse. BOOM near the hens!
   blockSet: {fileID: 8368711659195324129, guid: 03493a1035d9fad4a9727262fd42c047, type: 3}
   blockSetPosition: {x: 2.63, y: -3.968, z: 0}
   loadout: {fileID: 11400000, guid: 74fce700059419d43ab5ac08912fc26e, type: 2}
