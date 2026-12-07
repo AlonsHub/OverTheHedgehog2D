@@ -91,8 +91,9 @@ public class Trajectory : MonoBehaviour
     }
 
     //walk the ballistic arc until the visible length (scaled by launch speed) has been laid down
-    public void DrawTrajectory(Vector2 startPosition, Vector2 startVelocity)
+    public void DrawTrajectory(Vector2 startPosition, Vector2 startVelocity, float gravityScale)
     {
+        Vector2 gravity = Physics2D.gravity * gravityScale;
         float visibleLength = Mathf.Clamp(startVelocity.magnitude * lengthPerSpeed, minLength, maxLength);
         if (!Mathf.Approximately(visibleLength, _visibleLength)) { _visibleLength = visibleLength; ApplyLook(); }
         int count = 0;
@@ -102,7 +103,7 @@ public class Trajectory : MonoBehaviour
         for (int i = 1; i < MaxPoints; i++)
         {
             float t = i * TimeStep;
-            Vector2 p = startPosition + startVelocity * t + 0.5f * Physics2D.gravity * t * t;
+            Vector2 p = startPosition + startVelocity * t + 0.5f * gravity * t * t;
             float seg = Vector2.Distance(prev, p);
             if (laid + seg >= visibleLength)
             {

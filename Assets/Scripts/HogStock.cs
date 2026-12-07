@@ -14,6 +14,9 @@ public class HogStock : MonoBehaviour
     private Queue<Hog> magazine;
 
     public int Count => magazine == null ? 0 : magazine.Count;
+    //where the next hog waits, and how wide one hog is: the CameraFitter keeps the front of the line in view
+    public Vector3 FrontSlot => SlotPosition(0);
+    public float HogWidth => hogWidth;
 
     private void Awake()
     {

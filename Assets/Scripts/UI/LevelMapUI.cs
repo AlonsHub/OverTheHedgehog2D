@@ -11,20 +11,30 @@ public class LevelMapUI : MonoBehaviour
     [SerializeField] private LevelNodeUI nodePrefab;
     [SerializeField] private Button backButton;
     [SerializeField] private RectTransform hedgehogMarker;
+    [Tooltip("Scrolls the painting up and down on screens wider than it")]
+    [SerializeField] private ScrollRect scroll;
+
+    ScrollCover _cover;
 
     void Start()
     {
-        Music.Play("music_garden", 1.5f, 0.5f);
-        backButton?.onClick.AddListener(LevelProgress.OpenStart);
-
+        if (nodeAnchors == null || nodeAnchors.Length == 0 || nodePrefab == null || backButton == null || hedgehogMarker == null || scroll == null)
+            throw new MissingReferenceException($"LevelMapUI on {name} is missing its anchors, node prefab, back button, marker or scroll view");
+        _cover = scroll.content != null ? scroll.content.GetComponent<ScrollCover>() : null;
+        if (_cover == null)
+            throw new MissingComponentException($"LevelMapUI on {name}: the scroll view's content needs a ScrollCover");
         var catalogue = LevelCatalogue.Load();
-        if (catalogue == null || nodePrefab == null) return;
+        if (catalogue == null)
+            throw new MissingReferenceException("LevelMapUI: no LevelCatalogue in Resources");
+
+        Music.Play("music_garden", 1.5f, 0.5f);
+        backButton.onClick.AddListener(LevelProgress.OpenStart);
 
         int furthest = Mathf.Min(Mathf.Max(LevelProgress.UnlockedIndex, LevelProgress.FirstRealLevel), catalogue.Count - 1);
 
         for (int i = 0; i < catalogue.Count; i++)
         {
-            RectTransform anchor = nodeAnchors.Length == 0 ? (RectTransform)transform : nodeAnchors[Mathf.Min(i, nodeAnchors.Length - 1)];
+            RectTransform anchor = nodeAnchors[Mathf.Min(i, nodeAnchors.Length - 1)];
             LevelNodeUI node = Instantiate(nodePrefab, anchor);
             node.name = $"LevelNode_{i + 1}";
             var rect = (RectTransform)node.transform;
@@ -40,13 +50,28 @@ public class LevelMapUI : MonoBehaviour
         }
 
         //the hedgehog sits on the furthest stone reached
-        if (hedgehogMarker != null && nodeAnchors.Length > 0)
-        {
-            hedgehogMarker.SetParent(nodeAnchors[Mathf.Min(furthest, nodeAnchors.Length - 1)], false);
-            //to the left of the pot at its base, clear of the daisies under the pot above
-            hedgehogMarker.anchoredPosition = new Vector2(-105f, 6f);
-            hedgehogMarker.SetAsLastSibling();
-            hedgehogMarker.DOAnchorPosY(16f, 0.9f).SetEase(Ease.InOutSine).SetLoops(-1, LoopType.Yoyo).SetLink(hedgehogMarker.gameObject);
-        }
+        RectTransform furthestStone = nodeAnchors[Mathf.Min(furthest, nodeAnchors.Length - 1)];
+        hedgehogMarker.SetParent(furthestStone, false);
+        //to the left of the pot at its base, clear of the daisies under the pot above
+        hedgehogMarker.anchoredPosition = new Vector2(-105f, 6f);
+        hedgehogMarker.SetAsLastSibling();
+        hedgehogMarker.DOAnchorPosY(16f, 0.9f).SetEase(Ease.InOutSine).SetLoops(-1, LoopType.Yoyo).SetLink(hedgehogMarker.gameObject);
+
+        CentreOn(furthestStone);
+    }
+
+    //scrolls so the stone sits mid-screen, as far as the painting allows
+    void CentreOn(RectTransform stone)
+    {
+        Canvas.ForceUpdateCanvases();
+        _cover.Refresh();
+        Canvas.ForceUpdateCanvases();
+        RectTransform content = scroll.content;
+        float overflow = content.rect.height - scroll.viewport.rect.height;
+        if (overflow <= 0f) return; //the whole path already fits: nothing to scroll
+        //the stone's height above the painting's bottom edge
+        float stoneY = content.InverseTransformPoint(stone.position).y - content.rect.yMin;
+        float viewHalf = scroll.viewport.rect.height * 0.5f;
+        scroll.verticalNormalizedPosition = Mathf.Clamp01((stoneY - viewHalf) / overflow);
     }
 }

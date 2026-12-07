@@ -82,6 +82,8 @@ public class TutorialHints : MonoBehaviour
         }
 
         if (_thrower.IsThrowing) _thrownOnce = true;
+        //a hog can fly right past Skip: taps meant for the hog (splitting a cluster) must not skip the lesson
+        if (skipTutorialButton != null) skipTutorialButton.interactable = !_thrower.IsThrowing && Hog.airborne.Count == 0;
         Hog flyingCluster = FlyingCluster();
         if (flyingCluster != null) _clusterFlew = true;
 

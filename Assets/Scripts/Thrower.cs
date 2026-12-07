@@ -9,7 +9,7 @@ public class Thrower : MonoBehaviour
 
     //pulling on loaded hog: adjust rubber band display, pre-calc route and display dots (with gardient fade, but with option for full line)
 
-    //releasing loaded hog: check if pulled enough, throw hog according to pull, deactivate
+    //releasing loaded hog: throw hog according to pull (the Grabber only calls Throw past minPull), deactivate
 
     //request new hog from magazine?
 
@@ -21,6 +21,10 @@ public class Thrower : MonoBehaviour
     public bool IsThrowing { get; private set; }
     //[SerializeField] private bool ;
     [SerializeField] public float throwForce;
+    [Tooltip("Furthest the pouch can be pulled from the anchor, in world units. Caps throw power so it is the same on every screen")]
+    [SerializeField] private float maxPull = 4.2f;
+    [Tooltip("A release closer to the anchor than this is not a throw: the pouch springs back and the hog stays loaded")]
+    [SerializeField] private float minPull = 0.5f;
     [SerializeField] float snapTime;
     [SerializeField] float snapTimeAddPerDistnace;
     [SerializeField] float snapAcceleration;
@@ -33,10 +37,27 @@ public class Thrower : MonoBehaviour
     public Hog loadedHog;
     //private bool isGrabbing => grabber.isGrabbing;
 
+    public float MaxPull => maxPull;
+    public float MinPull => minPull;
+
+    private void Awake()
+    {
+        if (anchor == null || stock == null || grabber == null)
+            throw new MissingReferenceException($"Thrower on {name} needs its anchor, stock and grabber assigned");
+        if (minPull <= 0f || maxPull <= minPull)
+            throw new System.ArgumentException($"Thrower on {name}: pull limits must be 0 < minPull ({minPull}) < maxPull ({maxPull})");
+    }
+
     private void Start()
     {
         LoadHogFromStock();
     }
+
+    //the throw is an impulse: the aim preview and the real launch both come from here, so they always agree
+    Vector2 LaunchImpulse(Vector2 pull) => pull * throwForce;
+    //the velocity a pull of this size gives the loaded hog: heavier hogs fly slower
+    public Vector2 LaunchVelocity(Vector2 pull) => LaunchImpulse(pull) / loadedHog.rb.mass;
+    public float LoadedGravityScale => loadedHog.rb.gravityScale;
 
     [ContextMenu("Load Next Hog!")]
     public void LoadHogFromStock()
@@ -62,8 +83,10 @@ public class Thrower : MonoBehaviour
         Vector3 delta = (anchor.position - grabber.transform.position );
 
         IsThrowing = true;
+        //not grabbable again until the next hog has settled in the pouch
+        isLoaded = false;
         Sfx.Play("launch");
-        StartCoroutine(ThrowCoroutine(delta));
+        StartCoroutine(ThrowCoroutine(loadedHog, delta));
 
         //_loadedHog.rb.AddForce(force, ForceMode2D.Impulse);
 
@@ -71,10 +94,10 @@ public class Thrower : MonoBehaviour
         //LoadHogFromStock();
     }
 
-    IEnumerator ThrowCoroutine(Vector3 delta)
+    IEnumerator ThrowCoroutine(Hog hog, Vector3 delta)
     {
         //Sending the Fly here lets the tearie eyed anim to s
-        loadedHog.Fly();
+        hog.Fly();
 
         //float delta = (anchor.position - grabber.transform.position).sqrMagnitude;
         float _distnace = delta.sqrMagnitude;
@@ -99,9 +122,7 @@ public class Thrower : MonoBehaviour
         // _loadedHog.Fly();
 
         //the hog lets go of us and physics takes over
-        loadedHog.Launch(delta * throwForce);
-
-        isLoaded = false;
+        hog.Launch(LaunchImpulse(delta));
 
         //start Warmup animation for the next hog - weave it!
         Vector3 os_Destination = anchor.position + delta * overshootFactor;

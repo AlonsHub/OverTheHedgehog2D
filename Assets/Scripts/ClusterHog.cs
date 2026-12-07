@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.EventSystems;
 
 //cluster bomb: click anywhere while it's in the air and it bursts into a fan of mini hogs that rain
 //down and to the right. if the player never clicks it bursts on whatever it hits instead. the minis are
@@ -30,8 +31,16 @@ public class ClusterHog : Hog
     {
         if (_split || !IsFlying) return;
 
-        if (Input.GetMouseButtonDown(0))
+        //a tap anywhere splits it, except on a button: that tap belongs to the button
+        if (Input.GetMouseButtonDown(0) && !TapIsOnUi())
             Split();
+    }
+
+    static bool TapIsOnUi()
+    {
+        var events = EventSystem.current;
+        if (events == null) return false; //no UI in the scene to tap on
+        return Input.touchCount > 0 ? events.IsPointerOverGameObject(Input.GetTouch(0).fingerId) : events.IsPointerOverGameObject();
     }
 
     //landed without being clicked: burst anyway

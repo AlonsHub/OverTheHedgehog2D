@@ -3,45 +3,53 @@ using DG.Tweening;
 using UnityEngine;
 
 //boss levels open on the boss: the camera starts tight on it, holds a beat while it struts, then eases
-//back out and over to the normal framing. the slingshot is locked until the camera is home
+//back out and over to the level's framing. the slingshot is locked until the camera is home
 public class BossIntro : MonoBehaviour
 {
     [SerializeField] private Grabber grabber;
-    [Tooltip("Camera size while framing the boss (normal play is 5)")]
-    [SerializeField] private float closeSize = 2.6f;
+    [SerializeField] private CameraFitter fitter;
+    [Tooltip("Half the view height around the boss during the close-up, in world units")]
+    [SerializeField] private float closeHalfHeight = 2.6f;
     [SerializeField] private float holdSeconds = 1.4f;
     [SerializeField] private float pullBackSeconds = 1.6f;
     [SerializeField] private string stingSound = "boss_hit";
 
+    void Awake()
+    {
+        if (grabber == null || fitter == null)
+            throw new MissingReferenceException($"BossIntro on {name} needs the grabber and the camera fitter");
+    }
+
     IEnumerator Start()
     {
         var gm = GameManager.Instance;
-        if (gm == null || gm.Level == null || !gm.Level.isBoss) yield break;
-        var cam = Camera.main;
-        if (cam == null) yield break;
+        if (gm == null || gm.Level == null)
+            throw new MissingReferenceException("BossIntro: needs a GameManager with a level");
+        if (!gm.Level.isBoss) yield break;
 
         //the boss is the toughest hen on the field
         Enemy boss = null;
         foreach (var e in Enemy.enemies) if (boss == null || e.HitPoints > boss.HitPoints) boss = e;
-        if (boss == null) yield break;
+        if (boss == null)
+            throw new MissingReferenceException($"BossIntro: boss level {gm.Level.name} has no hens");
 
-        Vector3 home = cam.transform.position;
-        float homeSize = cam.orthographicSize;
-        if (grabber != null) grabber.locked = true;
+        var cam = fitter.GetComponent<Camera>();
+        fitter.Hold = true;
+        grabber.locked = true;
 
-        cam.orthographicSize = closeSize;
-        cam.transform.position = new Vector3(boss.transform.position.x, boss.transform.position.y + 0.4f, home.z);
+        cam.fieldOfView = fitter.FieldOfViewFor(closeHalfHeight);
+        cam.transform.position = new Vector3(boss.transform.position.x, boss.transform.position.y + 0.4f, fitter.HomePosition.z);
         yield return null;
         Sfx.Play(stingSound);
         yield return new WaitForSeconds(holdSeconds);
 
         var seq = DOTween.Sequence().SetLink(gameObject);
-        seq.Join(cam.transform.DOMove(home, pullBackSeconds).SetEase(Ease.InOutCubic));
-        seq.Join(cam.DOOrthoSize(homeSize, pullBackSeconds).SetEase(Ease.InOutCubic));
+        seq.Join(cam.transform.DOMove(fitter.HomePosition, pullBackSeconds).SetEase(Ease.InOutCubic));
+        seq.Join(cam.DOFieldOfView(fitter.HomeFieldOfView, pullBackSeconds).SetEase(Ease.InOutCubic));
         yield return seq.WaitForCompletion();
 
-        cam.transform.position = home;
-        cam.orthographicSize = homeSize;
-        if (grabber != null) grabber.locked = false;
+        fitter.ApplyHome();
+        fitter.Hold = false;
+        grabber.locked = false;
     }
 }

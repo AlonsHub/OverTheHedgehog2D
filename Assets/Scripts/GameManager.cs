@@ -30,6 +30,9 @@ public class GameManager : MonoBehaviour
     public int LevelIndex { get; private set; }
     public bool IsOver { get; private set; }
     public int HensAtStart => _hensAtStart;
+    //the space the level's structure (blocks and hens) takes up as it spawns. the camera frames it and the
+    //right wall stands off it
+    public Bounds BlockSetBounds { get; private set; }
 
     public event Action<int> ScoreChanged;
 
@@ -39,6 +42,8 @@ public class GameManager : MonoBehaviour
 
     void Awake()
     {
+        if (stock == null || thrower == null || resultWindow == null)
+            throw new MissingReferenceException($"GameManager on {name} needs its stock, thrower and result window assigned");
         Instance = this;
 
         //stale statics from the previous level
@@ -68,15 +73,27 @@ public class GameManager : MonoBehaviour
             return;
         }
 
-        if (Level.blockSet != null)
-        {
-            Vector3 at = blockSetAnchor != null ? blockSetAnchor.position + Level.blockSetPosition : Level.blockSetPosition;
-            GameObject set = Instantiate(Level.blockSet, at, Quaternion.identity);
-            set.name = Level.blockSet.name;
-        }
+        if (Level.blockSet == null)
+            throw new MissingReferenceException($"GameManager: level {Level.name} has no block set");
 
-        if (Level.loadout != null && stock != null)
-            stock.SetLoadout(Level.loadout);
+        Vector3 at = blockSetAnchor != null ? blockSetAnchor.position + Level.blockSetPosition : Level.blockSetPosition;
+        GameObject set = Instantiate(Level.blockSet, at, Quaternion.identity);
+        set.name = Level.blockSet.name;
+        BlockSetBounds = ColliderBounds(set);
+
+        if (Level.loadout == null)
+            throw new MissingReferenceException($"GameManager: level {Level.name} has no loadout");
+        stock.SetLoadout(Level.loadout);
+    }
+
+    static Bounds ColliderBounds(GameObject set)
+    {
+        var colliders = set.GetComponentsInChildren<Collider2D>();
+        if (colliders.Length == 0)
+            throw new MissingComponentException($"GameManager: block set {set.name} has no colliders to frame");
+        Bounds bounds = colliders[0].bounds;
+        foreach (var c in colliders) bounds.Encapsulate(c.bounds);
+        return bounds;
     }
 
     void Start()
@@ -117,8 +134,8 @@ public class GameManager : MonoBehaviour
 
     //nothing left to throw and nothing still flying
     bool OutOfHogs =>
-        stock != null && stock.Count == 0 &&
-        thrower != null && !thrower.IsLoaded && !thrower.IsLoading && !thrower.IsThrowing &&
+        stock.Count == 0 &&
+        !thrower.IsLoaded && !thrower.IsLoading && !thrower.IsThrowing &&
         Hog.airborne.Count == 0;
 
     public void AddScore(int amount)
@@ -151,12 +168,12 @@ public class GameManager : MonoBehaviour
         LevelProgress.ReportStars(LevelIndex, LevelProgress.StarsFor(Score, HensAtStart));
         LevelProgress.Unlock(LevelIndex + 1);
 
-        resultWindow?.Show(true, Score, LevelProgress.BestScore(LevelIndex), record, bonus, LevelProgress.HasNext);
+        resultWindow.Show(true, Score, LevelProgress.BestScore(LevelIndex), record, bonus, LevelProgress.HasNext);
     }
 
     void Lose()
     {
         IsOver = true;
-        resultWindow?.Show(false, Score, LevelProgress.BestScore(LevelIndex), false, 0, false);
+        resultWindow.Show(false, Score, LevelProgress.BestScore(LevelIndex), false, 0, false);
     }
 }

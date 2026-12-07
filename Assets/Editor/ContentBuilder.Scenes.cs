@@ -122,6 +122,19 @@ public static partial class ContentBuilder
         return btn;
     }
 
+    //every canvas scales the same way: the game is landscape only, so the UI keeps a fixed 1080 height and
+    //wider or narrower screens only gain or lose width
+    static readonly Vector2 UiReferenceResolution = new Vector2(1920f, 1080f);
+    const float UiMatchHeight = 1f;
+
+    static void ConfigureScaler(CanvasScaler scaler)
+    {
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = UiReferenceResolution;
+        scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+        scaler.matchWidthOrHeight = UiMatchHeight;
+    }
+
     static Canvas MakeCanvas(string name, int sortOrder = 0)
     {
         var go = new GameObject(name, typeof(RectTransform));
@@ -129,12 +142,22 @@ public static partial class ContentBuilder
         var canvas = go.AddComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
         canvas.sortingOrder = sortOrder;
-        var scaler = go.AddComponent<CanvasScaler>();
-        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(1920f, 1080f);
-        scaler.matchWidthOrHeight = 0.5f;
+        ConfigureScaler(go.AddComponent<CanvasScaler>());
         go.AddComponent<GraphicRaycaster>();
         return canvas;
+    }
+
+    //a full-canvas child that shrinks to the screen's safe area at runtime: HUD and buttons go under it,
+    //full-screen layers stay on the canvas itself
+    const string SafeAreaName = "SafeArea";
+
+    static RectTransform SafeRoot(Canvas canvas)
+    {
+        var go = UiObject(SafeAreaName, canvas.transform);
+        var rt = Rect(go, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+        rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
+        go.AddComponent<SafeArea>();
+        return rt;
     }
 
     static void EnsureEventSystem()
@@ -161,6 +184,12 @@ public static partial class ContentBuilder
 
     // ---------------------------------------------------------------- GameScene
 
+    //the HUD row: hog counter and score sit in it, this far in from the safe area's edges; Restart and the
+    //tutorial plank hang from its bottom
+    const float HudInset = 30f;
+    const float HudRowBottom = -100f;
+    static readonly Vector2 RestartSize = new Vector2(264f, 93f);
+
     public static void BuildGameSceneUI()
     {
         var scene = EditorSceneManager.OpenScene("Assets/Scenes/GameScene.unity", OpenSceneMode.Single);
@@ -178,43 +207,92 @@ public static partial class ContentBuilder
         if (floorCol == null) floorCol = floor.AddComponent<BoxCollider2D>();
         floorCol.size = new Vector2(60f, 4f); //top edge at y -3.65, same as the existing ground collider
         floorCol.offset = Vector2.zero;
-        var groundCol = GameObject.Find("Ground (1)")?.GetComponent<Collider2D>();
-        if (groundCol != null) floorCol.sharedMaterial = groundCol.sharedMaterial;
+        //the floor and the wall share the painted ground's physics material
+        var groundGo = GameObject.Find("Ground (1)");
+        var groundCol = groundGo != null ? groundGo.GetComponent<Collider2D>() : null;
+        if (groundCol == null) throw new MissingReferenceException("BuildGameSceneUI: GameScene has no 'Ground (1)' collider to take the ground material from");
+        floorCol.sharedMaterial = groundCol.sharedMaterial;
 
-        //invisible wall on the right edge of the view, placed from the live camera at start
-        var wall = GameObject.Find("ScreenWallRight");
-        if (wall == null) wall = new GameObject("ScreenWallRight");
+        //the camera keeps the wall on the right screen edge, so wide screens see further left than the two painted
+        //ground tiles reach: one more copy of the left tile carries the ground on (looks only, the floor collides)
+        var leftGround = GameObject.Find("Ground");
+        var leftGroundSr = leftGround != null ? leftGround.GetComponent<SpriteRenderer>() : null;
+        if (leftGroundSr == null) throw new MissingReferenceException("BuildGameSceneUI: GameScene has no 'Ground' sprite to extend");
+        DestroyAllNamed("Ground (Far Left)");
+        var farLeft = new GameObject("Ground (Far Left)");
+        farLeft.transform.SetParent(leftGround.transform.parent, false);
+        farLeft.transform.localPosition = leftGround.transform.localPosition + Vector3.left * leftGroundSr.size.x;
+        farLeft.transform.localScale = leftGround.transform.localScale;
+        var farLeftSr = farLeft.AddComponent<SpriteRenderer>();
+        farLeftSr.sprite = leftGroundSr.sprite;
+        farLeftSr.sharedMaterial = leftGroundSr.sharedMaterial;
+        farLeftSr.drawMode = leftGroundSr.drawMode;
+        farLeftSr.size = leftGroundSr.size;
+        farLeftSr.color = leftGroundSr.color;
+        farLeftSr.sortingLayerID = leftGroundSr.sortingLayerID;
+        farLeftSr.sortingOrder = leftGroundSr.sortingOrder;
+
+        //invisible wall a fixed distance right of each level's structure (it used to chase the screen edge)
+        var wall = GameObject.Find("LevelWallRight");
+        if (wall == null) wall = new GameObject("LevelWallRight");
         if (wall.GetComponent<BoxCollider2D>() == null) wall.AddComponent<BoxCollider2D>();
-        if (wall.GetComponent<ScreenWall>() == null) wall.AddComponent<ScreenWall>();
-        if (groundCol != null) wall.GetComponent<BoxCollider2D>().sharedMaterial = groundCol.sharedMaterial;
+        var levelWall = wall.GetComponent<LevelWall>();
+        if (levelWall == null) levelWall = wall.AddComponent<LevelWall>();
+        wall.GetComponent<BoxCollider2D>().sharedMaterial = groundCol.sharedMaterial;
+
+        //the pouch follows the pointer on the z = 0 plane now; the big 3D box it used to raycast against is gone
+        DestroyAllNamed("Bg_RaycastTrap");
 
         var stock = Object.FindFirstObjectByType<HogStock>();
         var thrower = Object.FindFirstObjectByType<Thrower>();
+        if (stock == null || thrower == null) throw new MissingReferenceException("BuildGameSceneUI: GameScene has no HogStock or Thrower");
+
+        //the camera frames the level for whatever screen it's on
+        var cam = Camera.main;
+        if (cam == null) throw new MissingReferenceException("BuildGameSceneUI: GameScene has no main camera");
+        var slingshotSprite = thrower.GetComponent<SpriteRenderer>();
+        if (slingshotSprite == null) throw new MissingComponentException("BuildGameSceneUI: the Thrower has no SpriteRenderer (run DressThrower)");
+        var fitter = cam.GetComponent<CameraFitter>();
+        if (fitter == null) fitter = cam.gameObject.AddComponent<CameraFitter>();
+        {
+            var fso = new SerializedObject(fitter);
+            fso.FindProperty("thrower").objectReferenceValue = thrower;
+            fso.FindProperty("slingshot").objectReferenceValue = slingshotSprite;
+            fso.FindProperty("stock").objectReferenceValue = stock;
+            fso.FindProperty("wall").objectReferenceValue = levelWall;
+            fso.FindProperty("ground").objectReferenceValue = floorCol;
+            fso.ApplyModifiedPropertiesWithoutUndo();
+        }
+
         var canvasGo = GameObject.Find("Canvas");
         var canvas = canvasGo != null ? canvasGo.GetComponent<Canvas>() : MakeCanvas("Canvas");
         var scaler = canvas.GetComponent<CanvasScaler>();
         if (scaler == null) scaler = canvas.gameObject.AddComponent<CanvasScaler>();
-        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(1920f, 1080f);
-        scaler.matchWidthOrHeight = 0.5f;
+        ConfigureScaler(scaler);
+
+        //the hog counter is a scene object, not built here: lift it out before the old safe area goes
+        var counter = GameObject.Find("HogCounter");
+        if (counter == null) throw new MissingReferenceException("BuildGameSceneUI: GameScene has no HogCounter");
+        counter.transform.SetParent(canvas.transform, false);
+        DestroyAllNamed(SafeAreaName);
+        var safe = SafeRoot(canvas);
 
         //hog counter: keep it but dress it up
-        var counter = GameObject.Find("HogCounter");
-        if (counter != null)
+        counter.transform.SetParent(safe, false);
         {
             var t = counter.GetComponent<Text>();
             if (t != null) { t.font = UiFont(); t.fontSize = 44; t.color = Cream; t.fontStyle = FontStyle.Bold; if (counter.GetComponent<Outline>() == null) { var o = counter.AddComponent<Outline>(); o.effectColor = Ink; o.effectDistance = new Vector2(2f, -2f); } }
             var rt = counter.GetComponent<RectTransform>();
             rt.anchorMin = rt.anchorMax = new Vector2(0f, 1f);
             rt.pivot = new Vector2(0f, 1f);
-            rt.anchoredPosition = new Vector2(30f, -24f);
+            rt.anchoredPosition = new Vector2(HudInset, -24f);
             rt.sizeDelta = new Vector2(500f, 60f);
         }
 
         //score, top right
         DestroyAllNamed("ScoreHUD");
-        var scoreGo = UiObject("ScoreHUD", canvas.transform);
-        var srt = Rect(scoreGo, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-30f, -24f), new Vector2(600f, 60f));
+        var scoreGo = UiObject("ScoreHUD", safe);
+        var srt = Rect(scoreGo, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-HudInset, -24f), new Vector2(600f, 60f));
         srt.pivot = new Vector2(1f, 1f);
         var scoreText = scoreGo.AddComponent<Text>();
         scoreText.font = UiFont(); scoreText.fontSize = 44; scoreText.fontStyle = FontStyle.Bold; scoreText.color = Cream;
@@ -223,9 +301,11 @@ public static partial class ContentBuilder
         var hud = scoreGo.AddComponent<ScoreHUD>();
         { var s = new SerializedObject(hud); s.FindProperty("label").objectReferenceValue = scoreText; s.ApplyModifiedPropertiesWithoutUndo(); }
 
-        //restart: a small terracotta pill under the score so any level can be retried without the map
+        //restart: a terracotta pill under the score so any level can be retried without the map. phone-sized:
+        //its right edge lines up with the score's
         DestroyAllNamed("RestartButton");
-        var restart = ButtonAt("RestartButton", canvas.transform, UiSprite("Button_Terracotta"), "Restart", new Vector2(1f, 1f), new Vector2(-118f, -118f), new Vector2(176f, 62f), 24);
+        var restart = ButtonAt("RestartButton", safe, UiSprite("Button_Terracotta"), "Restart", new Vector2(1f, 1f), new Vector2(-HudInset, HudRowBottom), RestartSize, 34);
+        ((RectTransform)restart.transform).pivot = new Vector2(1f, 1f);
         restart.gameObject.AddComponent<RestartButton>();
 
         //result window
@@ -281,18 +361,23 @@ public static partial class ContentBuilder
         rso.ApplyModifiedPropertiesWithoutUndo();
         rwGo.SetActive(false);
 
-        //tutorial plank: top centre, only wakes up on tutorial levels
+        //tutorial plank: top centre under the HUD row, only wakes up on tutorial levels. the holder covers the
+        //safe area so everything in it anchors to the screen, never to a point. 720 wide so it clears the Restart
+        //pill down to a 1.23:1 screen; anything narrower gets the web page's "make the window wider" card
         DestroyAllNamed("TutorialHints");
-        var tutGo = UiObject("TutorialHints", canvas.transform);
-        Rect(tutGo, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -20f), new Vector2(10f, 10f));
-        var plank = ImageAt("Plank", tutGo.transform, UiSprite("Panel_Planks"), new Vector2(0.5f, 1f), new Vector2(0f, -100f), new Vector2(980f, 190f), false);
+        var tutGo = UiObject("TutorialHints", safe);
+        var tutRt = Rect(tutGo, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+        tutRt.offsetMin = Vector2.zero; tutRt.offsetMax = Vector2.zero;
+        const float plankWidth = 720f, plankHeight = 190f, plankTop = HudRowBottom;
+        var plank = ImageAt("Plank", tutGo.transform, UiSprite("Panel_Planks"), new Vector2(0.5f, 1f), new Vector2(0f, plankTop - plankHeight * 0.5f), new Vector2(plankWidth, plankHeight), false);
         plank.type = Image.Type.Sliced;
         plank.pixelsPerUnitMultiplier = 3f;
-        var hintText = Label("Hint", plank.transform, "", 30, Ink, new Vector2(0.5f, 0.5f), new Vector2(-70f, 6f), new Vector2(720f, 150f));
-        var next = ButtonAt("NextButton", plank.transform, UiSprite("Button_Green"), "Next  >", new Vector2(1f, 0.5f), new Vector2(-105f, 0f), new Vector2(150f, 64f), 24);
-        //skip the whole lesson: tucked in the bottom-right, out of the way of the slingshot
-        var skipAll = ButtonAt("SkipTutorialButton", canvas.transform, UiSprite("Button_Terracotta"), "Skip tutorial", new Vector2(1f, 1f), new Vector2(-170f, -198f), new Vector2(220f, 62f), 22);
-        skipAll.transform.SetParent(tutGo.transform, true);
+        //Next sits inside the plank's right end; the hint fills the rest
+        var next = ButtonAt("NextButton", plank.transform, UiSprite("Button_Green"), "Next  >", new Vector2(1f, 0.5f), new Vector2(-142f, 0f), new Vector2(225f, 96f), 34);
+        var hintText = Label("Hint", plank.transform, "", 30, Ink, new Vector2(0.5f, 0.5f), new Vector2(-117f, 6f), new Vector2(405f, 150f));
+        //skip the whole lesson: hangs under the plank's right end, out of the way of the slingshot
+        var skipAll = ButtonAt("SkipTutorialButton", tutGo.transform, UiSprite("Button_Terracotta"), "Skip tutorial", new Vector2(0.5f, 1f), new Vector2(plankWidth * 0.5f, plankTop - plankHeight - 10f), new Vector2(330f, 93f), 33);
+        ((RectTransform)skipAll.transform).pivot = new Vector2(1f, 1f);
         //the pointing hand lives in the world so it can hover next to hogs and hens
         DestroyAllNamed("TutorialPointer");
         SpriteSheetImporter.ImportSingle("Assets/Art/UI/Pointer.png", 800f, new Vector2(0.17f, 0.15f));
@@ -356,6 +441,7 @@ public static partial class ContentBuilder
         if (intro == null) intro = gmGo.AddComponent<BossIntro>();
         var iso = new SerializedObject(intro);
         iso.FindProperty("grabber").objectReferenceValue = Object.FindFirstObjectByType<Grabber>();
+        iso.FindProperty("fitter").objectReferenceValue = fitter;
         iso.ApplyModifiedPropertiesWithoutUndo();
 
         EnsureEventSystem();
@@ -376,19 +462,20 @@ public static partial class ContentBuilder
         var canvas = MakeCanvas("Canvas");
 
         //the game's own backdrop, blurred garden
-        var bg = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/Environment/Static/Background.png");
+        var bg = LoadOrThrow<Sprite>("Assets/Art/Environment/Static/Background.png");
         var bgImg = Stretched("Background", canvas.transform, bg, Color.white);
         bgImg.preserveAspect = false;
         var fitter = bgImg.gameObject.AddComponent<AspectRatioFitter>();
         fitter.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
-        fitter.aspectRatio = bg != null ? bg.rect.width / bg.rect.height : 1.78f;
+        fitter.aspectRatio = bg.rect.width / bg.rect.height;
 
-        var sign = ImageAt("TitleSign", canvas.transform, UiSprite("TitleSign"), new Vector2(0.5f, 1f), new Vector2(0f, -20f), new Vector2(1100f, 740f));
+        var safe = SafeRoot(canvas);
+        var sign = ImageAt("TitleSign", safe, UiSprite("TitleSign"), new Vector2(0.5f, 1f), new Vector2(0f, -20f), new Vector2(1100f, 740f));
         sign.rectTransform.pivot = new Vector2(0.5f, 1f);
         Label("Title", sign.transform, "Over The\nHedgehog", 96, Ink, new Vector2(0.5f, 0.5f), new Vector2(0f, -40f), new Vector2(800f, 300f));
 
-        var play = ButtonAt("PlayButton", canvas.transform, UiSprite("Button_Green"), "Play", new Vector2(0.5f, 0f), new Vector2(0f, 150f), new Vector2(420f, 170f), 56);
-        var reset = ButtonAt("ResetButton", canvas.transform, UiSprite("Button_Terracotta"), "Reset progress", new Vector2(0f, 0f), new Vector2(150f, 50f), new Vector2(240f, 80f), 22);
+        var play = ButtonAt("PlayButton", safe, UiSprite("Button_Green"), "Play", new Vector2(0.5f, 0f), new Vector2(0f, 150f), new Vector2(420f, 170f), 56);
+        var reset = ButtonAt("ResetButton", safe, UiSprite("Button_Terracotta"), "Reset progress", new Vector2(0f, 0f), new Vector2(150f, 50f), new Vector2(240f, 80f), 22);
 
         AddButtonSounds(canvas.transform);
         var menu = canvas.gameObject.AddComponent<StartMenu>();
@@ -405,7 +492,8 @@ public static partial class ContentBuilder
 
     // ---------------------------------------------------------------- LevelMap
 
-    //stepping stones on the map image, in pixels from the top-left of the 1536x1024 painting
+    //the map painting's size in pixels, and the stepping stones on it, in pixels from its top-left
+    static readonly Vector2 MapPaintingSize = new Vector2(1536f, 1024f);
     static readonly Vector2[] Stones =
     {
         new Vector2(790, 870), new Vector2(580, 770), new Vector2(530, 630),
@@ -476,24 +564,44 @@ public static partial class ContentBuilder
 
         var canvas = MakeCanvas("Canvas");
         var mapSprite = UiSprite("LevelMap_Bg");
-        var map = Stretched("Map", canvas.transform, mapSprite, Color.white);
+
+        //the painting is a scroll view's content: on screens wider than the painting it is taller than the
+        //screen, and the player scrolls the path up and down. the view covers the whole canvas
+        var scrollGo = UiObject("MapScroll", canvas.transform);
+        var scrollRt = Rect(scrollGo, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+        scrollRt.offsetMin = Vector2.zero; scrollRt.offsetMax = Vector2.zero;
+        scrollGo.AddComponent<RectMask2D>();
+        var scroll = scrollGo.AddComponent<ScrollRect>();
+        var mapGo = UiObject("Map", scrollRt);
+        var map = mapGo.AddComponent<Image>();
+        map.sprite = mapSprite;
         map.preserveAspect = false;
-        var fitter = map.gameObject.AddComponent<AspectRatioFitter>();
-        fitter.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
-        fitter.aspectRatio = 1536f / 1024f;
+        map.raycastTarget = true; //drags anywhere on the painting scroll it
+        if (mapSprite.rect.size != MapPaintingSize)
+            throw new System.InvalidOperationException($"BuildLevelMap: the map painting is {mapSprite.rect.size}, the stones are placed for {MapPaintingSize}");
+        var cover = mapGo.AddComponent<ScrollCover>();
+        cover.Refresh();
+        scroll.viewport = scrollRt;
+        scroll.content = map.rectTransform;
+        scroll.horizontal = false;
+        scroll.vertical = true;
+        scroll.movementType = ScrollRect.MovementType.Clamped;
+        scroll.inertia = true;
+        scroll.scrollSensitivity = 40f; //mouse wheel: about a stone per notch
 
         //anchors sit on the stones as fractions of the painting so they follow it at any screen size
         var anchors = new RectTransform[Stones.Length];
         for (int i = 0; i < Stones.Length; i++)
         {
             var a = UiObject($"Stone_{i + 1}", map.transform);
-            var frac = new Vector2(Stones[i].x / 1536f, 1f - Stones[i].y / 1024f);
+            var frac = new Vector2(Stones[i].x / MapPaintingSize.x, 1f - Stones[i].y / MapPaintingSize.y);
             anchors[i] = Rect(a, frac, frac, new Vector2(0f, 40f), new Vector2(10f, 10f));
         }
 
-        var back = ButtonAt("BackButton", canvas.transform, UiSprite("Button_Terracotta"), "<  Menu", new Vector2(0f, 1f), new Vector2(150f, -70f), new Vector2(240f, 90f), 30);
+        var safe = SafeRoot(canvas);
+        var back = ButtonAt("BackButton", safe, UiSprite("Button_Terracotta"), "<  Menu", new Vector2(0f, 1f), new Vector2(150f, -70f), new Vector2(240f, 90f), 30);
         //heading on its own little plank so it reads over the busy painting
-        var headPlank = ImageAt("HeadingPlank", canvas.transform, UiSprite("Panel_Planks"), new Vector2(0.5f, 1f), new Vector2(0f, -70f), new Vector2(650f, 100f), false);
+        var headPlank = ImageAt("HeadingPlank", safe, UiSprite("Panel_Planks"), new Vector2(0.5f, 1f), new Vector2(0f, -70f), new Vector2(650f, 100f), false);
         headPlank.type = Image.Type.Sliced;
         headPlank.pixelsPerUnitMultiplier = 4f;
         Label("Heading", headPlank.transform, "Pick a level", 48, Ink, new Vector2(0.5f, 0.5f), new Vector2(0f, 4f), new Vector2(600f, 80f));
@@ -510,6 +618,7 @@ public static partial class ContentBuilder
         so.FindProperty("nodePrefab").objectReferenceValue = nodePrefab.GetComponent<LevelNodeUI>();
         so.FindProperty("backButton").objectReferenceValue = back;
         so.FindProperty("hedgehogMarker").objectReferenceValue = marker.rectTransform;
+        so.FindProperty("scroll").objectReferenceValue = scroll;
         so.ApplyModifiedPropertiesWithoutUndo();
 
         EditorSceneManager.MarkSceneDirty(scene);
