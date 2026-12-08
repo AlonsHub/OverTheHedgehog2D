@@ -13,6 +13,13 @@ Lets Claude Code consult ChatGPT as the project's Art Director and request gener
 node Tools/ArtDirector/artdirector.mjs direct "Give me a palette and shape language for the shop UI"
 node Tools/ArtDirector/artdirector.mjs image "<prompt>" --out Assets/Art/Generated/coin.png --size 1024x1024 --transparent
 
+`direct` can look at pictures and hold a conversation across calls:
+
+    node Tools/ArtDirector/artdirector.mjs direct "Review these screens" --images shot1.png,shot2.png --thread ui-redesign.json
+
+`--images` attaches PNG/JPG files to that turn; `--thread` replays the earlier turns stored in the file and appends
+the new question and answer to it (keep thread files out of the repo: they hold the pictures as base64).
+
 ## Keeping new sprites on-model (use --ref)
 Plain text-to-image drifts into plush/clay/3D looks. Passing an existing sheet as a reference keeps the
 outlines, shading and proportions consistent:

@@ -3,7 +3,7 @@
 // and request generated 2D assets. Lives outside Assets/ so Unity never imports it.
 //
 // Usage:
-//   node Tools/ArtDirector/artdirector.mjs direct "<question or brief>"
+//   node Tools/ArtDirector/artdirector.mjs direct "<question or brief>" [--images a.png,b.png] [--thread convo.json]
 //   node Tools/ArtDirector/artdirector.mjs image "<prompt>" --out Assets/Art/Generated/name.png [--size 1024x1024] [--transparent] [--quality medium] [--ref a.png,b.png]
 //
 // --ref passes one or more existing PNGs as style/character references (uses the images/edits endpoint),
@@ -57,16 +57,37 @@ async function post(endpoint, body) {
   return res.json();
 }
 
-async function direct(prompt) {
+//a PNG/JPG on disk as a data URL the chat model can look at
+function imagePart(p) {
+  if (!fs.existsSync(p)) throw new Error(`--images: no such file ${p}`);
+  const ext = path.extname(p).toLowerCase();
+  const mime = ext === ".png" ? "image/png" : ext === ".jpg" || ext === ".jpeg" ? "image/jpeg" : null;
+  if (!mime) throw new Error(`--images: ${p} is not a .png or .jpg`);
+  return { type: "image_url", image_url: { url: `data:${mime};base64,${fs.readFileSync(p).toString("base64")}` } };
+}
+
+//--images a.png,b.png attaches pictures (screenshots, sprites) for the AD to look at.
+//--thread file.json keeps a running conversation: earlier turns are sent again and the new turn is appended,
+//so a design discussion can span several calls
+async function direct(prompt, opts) {
   const model = process.env.ART_DIRECTOR_MODEL || "gpt-4o";
+  const threadPath = typeof opts.thread === "string" ? opts.thread : null;
+  if (opts.thread === true) throw new Error("--thread needs a file path");
+  if (opts.images === true) throw new Error("--images needs a comma-separated list of files");
+  const history = threadPath && fs.existsSync(threadPath) ? JSON.parse(fs.readFileSync(threadPath, "utf8")) : [];
+  const images = typeof opts.images === "string" ? opts.images.split(",").map((p) => p.trim()).filter(Boolean) : [];
+  const userContent = images.length ? [{ type: "text", text: prompt }, ...images.map(imagePart)] : prompt;
+  const turn = { role: "user", content: userContent };
   const data = await post("/chat/completions", {
     model,
-    messages: [
-      { role: "system", content: SYSTEM },
-      { role: "user", content: prompt },
-    ],
+    messages: [{ role: "system", content: SYSTEM }, ...history, turn],
   });
-  process.stdout.write(data.choices[0].message.content.trim() + "\n");
+  const reply = data.choices[0].message.content.trim();
+  if (threadPath) {
+    fs.mkdirSync(path.dirname(path.resolve(threadPath)), { recursive: true });
+    fs.writeFileSync(threadPath, JSON.stringify([...history, turn, { role: "assistant", content: reply }]));
+  }
+  process.stdout.write(reply + "\n");
 }
 
 async function postForm(endpoint, form) {
@@ -126,10 +147,10 @@ const [cmd, ...rest] = args._;
 const text = rest.join(" ");
 
 try {
-  if (cmd === "direct" && text) await direct(text);
+  if (cmd === "direct" && text) await direct(text, args);
   else if (cmd === "image" && text) await image(text, args);
   else {
-    console.error('Usage:\n  direct "<brief>"\n  image "<prompt>" --out <path.png> [--size WxH] [--transparent] [--quality low|medium|high] [--ref a.png,b.png]');
+    console.error('Usage:\n  direct "<brief>" [--images a.png,b.png] [--thread convo.json]\n  image "<prompt>" --out <path.png> [--size WxH] [--transparent] [--quality low|medium|high] [--ref a.png,b.png]');
     process.exit(1);
   }
 } catch (e) {
