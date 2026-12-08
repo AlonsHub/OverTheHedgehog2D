@@ -1,4 +1,5 @@
 using DG.Tweening;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -9,8 +10,10 @@ public class LevelNodeUI : MonoBehaviour
     [SerializeField] private Image pot;
     [SerializeField] private Sprite unlockedSprite;
     [SerializeField] private Sprite lockedSprite;
-    [SerializeField] private Text numberLabel;
-    [SerializeField] private Text bestLabel;
+    [SerializeField] private TMP_Text numberLabel;
+    [Tooltip("The cream tag under the daisies that holds the best score")]
+    [SerializeField] private GameObject bestTag;
+    [SerializeField] private TMP_Text bestLabel;
     [SerializeField] private GameObject bossBadge;
     [Tooltip("Three daisies under the pot: open for each one earned, a closed bud for the rest")]
     [SerializeField] private Image[] stars;
@@ -40,11 +43,10 @@ public class LevelNodeUI : MonoBehaviour
             int shown = index + 1 - (LevelProgress.FirstRealLevel > index ? 0 : LevelProgress.FirstRealLevel);
             numberLabel.text = level != null && level.isTutorial ? "?" : level != null && level.isBoss ? "!" : shown.ToString();
         }
-        if (bestLabel != null)
-        {
-            bestLabel.gameObject.SetActive(best > 0);
-            bestLabel.text = best.ToString("N0");
-        }
+        if (bestTag == null || bestLabel == null)
+            throw new MissingReferenceException($"LevelNodeUI on {name} needs its best-score tag and label");
+        bestTag.SetActive(best > 0);
+        bestLabel.text = best.ToString("N0");
         if (bossBadge != null) bossBadge.SetActive(level != null && level.isBoss);
 
         if (button != null)

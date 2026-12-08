@@ -1,12 +1,12 @@
 using DG.Tweening;
+using TMPro;
 using UnityEngine;
-using UnityEngine.UI;
 
 //score readout that counts up and gives a little hop when it changes
 public class ScoreHUD : MonoBehaviour
 {
-    [SerializeField] private Text label;
-    [SerializeField] private string format = "Score: {0:N0}";
+    [SerializeField] private TMP_Text label;
+    [SerializeField] private string format = "<size=70%>Score</size>  {0:N0}";
     [SerializeField] private float countUpTime = 0.4f;
 
     int _shown;

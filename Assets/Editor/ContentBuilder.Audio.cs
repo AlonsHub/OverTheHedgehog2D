@@ -114,10 +114,9 @@ public static partial class ContentBuilder
             var so = new SerializedObject(sfx);
             so.FindProperty("sound").stringValue = back ? "ui_back" : "ui_click";
             so.ApplyModifiedPropertiesWithoutUndo();
-
-            //hover/press feel: ButtonFeel drives scale, lift and tint itself, so the Button stops tinting
-            if (button.GetComponent<ButtonFeel>() == null) button.gameObject.AddComponent<ButtonFeel>();
-            button.transition = Selectable.Transition.None;
+            //the feel (ButtonFeel on raised buttons, TapFeel on the pots) comes with the button from its builder
+            if (button.GetComponent<ButtonFeel>() == null && button.GetComponent<TapFeel>() == null)
+                throw new MissingComponentException($"AddButtonSounds: {button.name} was built without a ButtonFeel or TapFeel");
         }
     }
 }

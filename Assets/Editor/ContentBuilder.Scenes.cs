@@ -1,3 +1,6 @@
+using System.Collections.Generic;
+using System.Linq;
+using TMPro;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -8,17 +11,6 @@ using UnityEngine.UI;
 //UI in the three scenes: HUD + result window in GameScene, the start menu, the level map
 public static partial class ContentBuilder
 {
-    static readonly Color Ink = new Color32(0x3B, 0x23, 0x14, 0xFF);        //dark outline brown
-    static readonly Color Cream = new Color32(0xF3, 0xE9, 0xD2, 0xFF);
-    static readonly Color Yolk = new Color32(0xF5, 0xB9, 0x21, 0xFF);
-
-    static Font UiFont()
-    {
-        var custom = AssetDatabase.LoadAssetAtPath<Font>("Assets/Fonts/Fredoka.ttf");
-        if (custom != null) return custom;
-        return Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-    }
-
     static Sprite UiSprite(string name) => LoadOrThrow<Sprite>($"Assets/Art/UI/{name}.png");
 
     //the score daisies: a 2-frame sheet, open daisy (earned) | closed bud (not yet)
@@ -76,50 +68,6 @@ public static partial class ContentBuilder
         img.sprite = sprite;
         img.color = color;
         return img;
-    }
-
-    static Text Label(string name, Transform parent, string text, int size, Color color, Vector2 anchor, Vector2 pos, Vector2 box, TextAnchor align = TextAnchor.MiddleCenter, FontStyle style = FontStyle.Bold)
-    {
-        var go = UiObject(name, parent);
-        Rect(go, anchor, anchor, pos, box);
-        var t = go.AddComponent<Text>();
-        t.font = UiFont();
-        t.text = text;
-        t.fontSize = size;
-        t.fontStyle = style;
-        t.color = color;
-        t.alignment = align;
-        t.horizontalOverflow = HorizontalWrapMode.Wrap;
-        t.verticalOverflow = VerticalWrapMode.Overflow;
-        t.raycastTarget = false;
-        //soft cream outline so text reads on the wood
-        var outline = go.AddComponent<Outline>();
-        outline.effectColor = color == Cream ? Ink : new Color(1f, 1f, 1f, 0.35f);
-        outline.effectDistance = new Vector2(1.5f, -1.5f);
-        return t;
-    }
-
-    static Button ButtonAt(string name, Transform parent, Sprite sprite, string label, Vector2 anchor, Vector2 pos, Vector2 size, int fontSize = 40)
-    {
-        var go = UiObject(name, parent);
-        Rect(go, anchor, anchor, pos, size);
-        var img = go.AddComponent<Image>();
-        img.sprite = sprite;
-        //the pill is 650px tall in its 1024px sprite and 9-sliced left/right only, so scale it so the pill
-        //height matches the button height and the rounded ends keep their shape
-        img.type = Image.Type.Sliced;
-        img.pixelsPerUnitMultiplier = 650f / size.y;
-        var btn = go.AddComponent<Button>();
-        var colors = btn.colors;
-        colors.highlightedColor = new Color(1.1f, 1.1f, 1.0f);
-        colors.pressedColor = new Color(0.8f, 0.8f, 0.75f);
-        colors.disabledColor = new Color(0.6f, 0.6f, 0.6f, 0.7f);
-        btn.colors = colors;
-        //the pill art has a daisy in its left cap, so the label sits a touch right of centre in a box that
-        //stops short of the caps, and never wraps
-        var text = Label("Label", go.transform, label, fontSize, Cream, new Vector2(0.5f, 0.5f), new Vector2(size.y * 0.12f, 4f), new Vector2(size.x - size.y * 0.5f, size.y));
-        text.horizontalOverflow = HorizontalWrapMode.Overflow;
-        return btn;
     }
 
     //every canvas scales the same way: the game is landscape only, so the UI keeps a fixed 1080 height and
@@ -184,30 +132,51 @@ public static partial class ContentBuilder
 
     // ---------------------------------------------------------------- GameScene
 
-    //the HUD row: hog counter and score sit in it, this far in from the safe area's edges; Restart and the
-    //tutorial plank hang from its bottom
+    //the HUD row: the hog counter and score tags sit in it, this far in from the safe area's edges; Restart and the
+    //advice plank hang from its bottom
     const float HudInset = 30f;
-    const float HudRowBottom = -100f;
-    static readonly Vector2 RestartSize = new Vector2(264f, 93f);
+    const float HudTop = -24f;
+    const float HudRowBottom = -120f;
+    static readonly Vector2 HogTagSize = new Vector2(190f, 84f);
+    static readonly Vector2 ScoreTagSize = new Vector2(330f, 84f);
+    const float HudTagScale = 192f / 84f;
+    const float HogIconSize = 60f;
+    static readonly Vector2 RestartFace = new Vector2(250f, 72f);
 
     //the advice plank's slot, top centre hanging from the HUD row: the tutorial hints and the level card take
-    //turns in it. 720 wide so it clears the Restart pill down to a 1.23:1 screen; anything narrower gets the web
+    //turns in it. 740 wide so it clears the Restart button down to a 1.23:1 screen; anything narrower gets the web
     //page's "make the window wider" card
-    static readonly Vector2 AdvicePlankSize = new Vector2(720f, 190f);
+    static readonly Vector2 AdvicePlankSize = new Vector2(740f, 240f);
+    const float AdvicePlankScale = 2.4f;
     const float AdvicePlankTop = HudRowBottom;
-    //the level card's blurb box holds 3 lines of 30px text (about 38 characters each); BuildLevels refuses longer blurbs
+    //the level card's blurb box holds 2 lines of 32px text (about 40 characters each); BuildLevels refuses longer blurbs
     const int LevelCardBlurbMaxLength = 80;
+    const float AdviceTitleHeight = 48f;
+    static readonly Vector2 TutorialNextFace = new Vector2(240f, 76f);
+    const float ColumnGutter = 24f;
 
-    static Image AdvicePlank(Transform parent)
+    //the results panel: rows of title, daisies, scores and the record ribbon, then the button row
+    static readonly Vector2 ResultPanelSize = new Vector2(1040f, 800f);
+    const float ResultPanelScale = 1.5f;
+    const float ResultButtonRowHeight = 120f;
+    const float ResultRowWidth = 900f;
+    static readonly Vector2 RibbonSize = new Vector2(440f, 84f);
+
+    static (RectTransform root, RectTransform content) AdvicePlank(Transform parent)
     {
-        var plank = ImageAt("Plank", parent, UiSprite("Panel_Planks"), new Vector2(0.5f, 1f), new Vector2(0f, AdvicePlankTop - AdvicePlankSize.y * 0.5f), AdvicePlankSize, false);
-        plank.type = Image.Type.Sliced;
-        plank.pixelsPerUnitMultiplier = 3f;
-        return plank;
+        var (root, _, content) = ParchmentPanel("Plank", parent, new Vector2(0.5f, 1f), new Vector2(0f, AdvicePlankTop - AdvicePlankSize.y * 0.5f), AdvicePlankSize, AdvicePlankScale);
+        return (root, content);
+    }
+
+    static void SetPivotKeepingPosition(RectTransform rt, Vector2 pivot, Vector2 anchoredPosition)
+    {
+        rt.pivot = pivot;
+        rt.anchoredPosition = anchoredPosition;
     }
 
     public static void BuildGameSceneUI()
     {
+        FitProblems.Clear();
         var scene = EditorSceneManager.OpenScene("Assets/Scenes/GameScene.unity", OpenSceneMode.Single);
 
         //the level now spawns its own block set
@@ -293,35 +262,53 @@ public static partial class ContentBuilder
         DestroyAllNamed(SafeAreaName);
         var safe = SafeRoot(canvas);
 
-        //hog counter: keep it but dress it up
-        counter.transform.SetParent(safe, false);
+        //hog counter: the scene object keeps its HogCounterHUD and becomes a wooden tag with the hog icon and the number
+        foreach (var o in counter.GetComponents<Outline>()) Object.DestroyImmediate(o);
+        var oldCounterText = counter.GetComponent<Text>();
+        if (oldCounterText != null) Object.DestroyImmediate(oldCounterText);
+        for (int i = counter.transform.childCount - 1; i >= 0; i--) Object.DestroyImmediate(counter.transform.GetChild(i).gameObject);
         {
-            var t = counter.GetComponent<Text>();
-            if (t != null) { t.font = UiFont(); t.fontSize = 44; t.color = Cream; t.fontStyle = FontStyle.Bold; if (counter.GetComponent<Outline>() == null) { var o = counter.AddComponent<Outline>(); o.effectColor = Ink; o.effectDistance = new Vector2(2f, -2f); } }
             var rt = counter.GetComponent<RectTransform>();
             rt.anchorMin = rt.anchorMax = new Vector2(0f, 1f);
             rt.pivot = new Vector2(0f, 1f);
-            rt.anchoredPosition = new Vector2(HudInset, -24f);
-            rt.sizeDelta = new Vector2(500f, 60f);
+            rt.anchoredPosition = new Vector2(HudInset, HudTop);
+            rt.sizeDelta = HogTagSize;
+            var (tag, area) = HudTag("Tag", counter.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, HogTagSize, HudTagScale);
+            var icon = ImageAt("Icon", tag, PieceSprite(UiPiece.IconHog), new Vector2(0f, 0.5f), new Vector2(HogIconSize * 0.5f + 10f, 2f), Vector2.one * HogIconSize);
+            var numberBox = UiObject("NumberBox", area).GetComponent<RectTransform>();
+            Stretch(numberBox, new Vector2(HogIconSize - 10f, 0f), Vector2.zero);
+            var number = TextIn("Number", numberBox, "5", TextRole.HudNumber);
+            var hud = counter.GetComponent<HogCounterHUD>();
+            if (hud == null) throw new MissingComponentException("BuildGameSceneUI: the HogCounter has no HogCounterHUD");
+            var hso = new SerializedObject(hud);
+            hso.FindProperty("label").objectReferenceValue = number;
+            hso.FindProperty("format").stringValue = "{0}";
+            hso.ApplyModifiedPropertiesWithoutUndo();
+            icon.transform.SetAsLastSibling();
         }
 
-        //score, top right
+        //score, top right, on its own tag
         DestroyAllNamed("ScoreHUD");
-        var scoreGo = UiObject("ScoreHUD", safe);
-        var srt = Rect(scoreGo, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-HudInset, -24f), new Vector2(600f, 60f));
-        srt.pivot = new Vector2(1f, 1f);
-        var scoreText = scoreGo.AddComponent<Text>();
-        scoreText.font = UiFont(); scoreText.fontSize = 44; scoreText.fontStyle = FontStyle.Bold; scoreText.color = Cream;
-        scoreText.alignment = TextAnchor.UpperRight; scoreText.text = "Score: 0";
-        var so2 = scoreGo.AddComponent<Outline>(); so2.effectColor = Ink; so2.effectDistance = new Vector2(2f, -2f);
-        var hud = scoreGo.AddComponent<ScoreHUD>();
-        { var s = new SerializedObject(hud); s.FindProperty("label").objectReferenceValue = scoreText; s.ApplyModifiedPropertiesWithoutUndo(); }
+        {
+            var scoreGo = UiObject("ScoreHUD", safe);
+            var srt = Rect(scoreGo, new Vector2(1f, 1f), new Vector2(1f, 1f), Vector2.zero, ScoreTagSize);
+            SetPivotKeepingPosition(srt, new Vector2(1f, 1f), new Vector2(-HudInset, HudTop));
+            var (_, area) = HudTag("Tag", scoreGo.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, ScoreTagSize, HudTagScale);
+            const string scoreFormat = "<size=70%>Score</size>  {0:N0}";
+            var scoreText = TextIn("Label", area, string.Format(scoreFormat, 0), TextRole.HudNumber);
+            CheckTextFits(scoreText, new[] { string.Format(scoreFormat, 99999) });
+            var hud = scoreGo.AddComponent<ScoreHUD>();
+            var s = new SerializedObject(hud);
+            s.FindProperty("label").objectReferenceValue = scoreText;
+            s.FindProperty("format").stringValue = scoreFormat;
+            s.ApplyModifiedPropertiesWithoutUndo();
+        }
 
-        //restart: a terracotta pill under the score so any level can be retried without the map. phone-sized:
-        //its right edge lines up with the score's
+        //restart: a terracotta button under the score so any level can be retried without the map; its right edge
+        //lines up with the score tag's
         DestroyAllNamed("RestartButton");
-        var restart = ButtonAt("RestartButton", safe, UiSprite("Button_Terracotta"), "Restart", new Vector2(1f, 1f), new Vector2(-HudInset, HudRowBottom), RestartSize, 34);
-        ((RectTransform)restart.transform).pivot = new Vector2(1f, 1f);
+        var restart = RaisedButton("RestartButton", safe, ButtonColour.Terracotta, "Restart", new Vector2(1f, 1f), Vector2.zero, RestartFace);
+        SetPivotKeepingPosition((RectTransform)restart.transform, new Vector2(1f, 1f), new Vector2(-HudInset, HudRowBottom));
         restart.gameObject.AddComponent<RestartButton>();
 
         //result window
@@ -330,51 +317,72 @@ public static partial class ContentBuilder
         var rwRt = Rect(rwGo, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
         rwRt.offsetMin = Vector2.zero; rwRt.offsetMax = Vector2.zero;
         var dim = rwGo.AddComponent<Image>();
-        dim.color = new Color(0.15f, 0.1f, 0.05f, 0.45f);
+        dim.color = new Color(0.15f, 0.1f, 0.05f, 0.5f);
         dim.raycastTarget = true;
         var rw = rwGo.AddComponent<ResultWindow>();
 
-        var panel = ImageAt("Panel", rwGo.transform, UiSprite("Panel_Planks"), new Vector2(0.5f, 0.5f), new Vector2(0f, 10f), new Vector2(1000f, 660f), false);
-        panel.type = Image.Type.Sliced;
-        panel.pixelsPerUnitMultiplier = 1.5f;
-        panel.raycastTarget = true;
-        var p = panel.transform;
+        var (panelRoot, panelFrame, content) = ParchmentPanel("Panel", rwGo.transform, new Vector2(0.5f, 0.5f), new Vector2(0f, 10f), ResultPanelSize, ResultPanelScale);
+        panelFrame.raycastTarget = true;
 
-        var title = Label("Title", p, "Level clear!", 64, Ink, new Vector2(0.5f, 1f), new Vector2(0f, -95f), new Vector2(800f, 90f));
+        //title, daisies, scores and the record ribbon stack from the top; a hidden row closes up
+        var rows = UiObject("Rows", content).GetComponent<RectTransform>();
+        Stretch(rows, new Vector2(0f, ResultButtonRowHeight), Vector2.zero);
+        var stack = rows.gameObject.AddComponent<VerticalLayoutGroup>();
+        stack.childAlignment = TextAnchor.UpperCenter;
+        stack.spacing = 4f;
+        stack.childControlWidth = false; stack.childControlHeight = true;
+        stack.childForceExpandWidth = false; stack.childForceExpandHeight = false;
+
+        var rwso = new SerializedObject(rw);
+        var title = TextRow("Title", rows, "Level clear!", TextRole.PanelTitle, new Vector2(ResultRowWidth, 72f));
+        CheckTextFits(title, new[] { "winTitle", "bossWinTitle", "loseTitle" }.Select(p => rwso.FindProperty(p).stringValue));
+        var daisyRow = UiObject("Daisies", rows);
+        Rect(daisyRow, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(ResultRowWidth, 124f));
+        daisyRow.AddComponent<LayoutElement>().preferredHeight = 124f;
         var daisy = DaisySprites();
         var stars = new Image[LevelProgress.MaxStars];
         for (int i = 0; i < LevelProgress.MaxStars; i++)
-        {
-            stars[i] = ImageAt($"Star_{i + 1}", p, daisy.earned, new Vector2(0.5f, 1f), new Vector2((i - 1) * 120f, -190f), new Vector2(i == 1 ? 120f : 100f, i == 1 ? 120f : 100f));
-        }
-        var score = Label("Score", p, "Score  0", 48, Ink, new Vector2(0.5f, 1f), new Vector2(0f, -290f), new Vector2(800f, 60f));
-        var best = Label("Best", p, "Best  0", 36, new Color32(0x7A, 0x4A, 0x23, 0xFF), new Vector2(0.5f, 1f), new Vector2(0f, -345f), new Vector2(800f, 50f));
-        var bonus = Label("Bonus", p, "+500 for spared hogs", 30, new Color32(0x3E, 0x7F, 0x1E, 0xFF), new Vector2(0.5f, 1f), new Vector2(0f, -390f), new Vector2(800f, 40f));
-        //ribbon in the top-right corner, like a sticker slapped on the plank
-        var record = Label("Record", p, "New record!", 34, new Color32(0xD6, 0x48, 0x30, 0xFF), new Vector2(0.5f, 1f), new Vector2(330f, -100f), new Vector2(300f, 50f));
-        record.transform.localRotation = Quaternion.Euler(0f, 0f, 8f);
+            stars[i] = ImageAt($"Star_{i + 1}", daisyRow.transform, daisy.earned, new Vector2(0.5f, 0.5f), new Vector2((i - 1) * 124f, 0f), Vector2.one * (i == 1 ? 120f : 100f));
+        var score = TextRow("Score", rows, "Score  0", TextRole.ResultScore, new Vector2(ResultRowWidth, 60f));
+        CheckTextFits(score, new[] { $"Score  {99999:N0}" });
+        var best = TextRow("Best", rows, "Best  0", TextRole.ResultBest, new Vector2(ResultRowWidth, 44f));
+        CheckTextFits(best, new[] { $"Best  {99999:N0}" });
+        var bonus = TextRow("Bonus", rows, "+500 for spared hogs", TextRole.ResultBonus, new Vector2(ResultRowWidth, 40f));
+        CheckTextFits(bonus, new[] { $"+{9999:N0} for spared hogs" });
+        var ribbonScale = 192f / RibbonSize.y;
+        var ribbon = PieceImage("RecordRibbon", rows, UiPiece.Ribbon, ribbonScale);
+        Rect(ribbon.gameObject, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), Vector2.zero, RibbonSize);
+        ribbon.gameObject.AddComponent<LayoutElement>().preferredHeight = RibbonSize.y;
+        TextIn("Label", TextArea("LabelArea", ribbon.rectTransform, UiPiece.Ribbon, ribbonScale), "New record!", TextRole.Ribbon);
 
-        //one row well inside the rope edge, short enough to clear the painted daisy in the corner
-        var mapBtn = ButtonAt("MapButton", p, UiSprite("Button_Terracotta"), "Map", new Vector2(0.5f, 0f), new Vector2(-275f, 120f), new Vector2(240f, 92f), 34);
-        var againBtn = ButtonAt("PlayAgainButton", p, UiSprite("Button_Green"), "Play again", new Vector2(0.5f, 0f), new Vector2(0f, 120f), new Vector2(280f, 100f), 34);
-        var nextBtn = ButtonAt("NextButton", p, UiSprite("Button_Green"), "Next  >", new Vector2(0.5f, 0f), new Vector2(275f, 120f), new Vector2(240f, 92f), 34);
+        //the button row: Map, Play again, Next; nothing decorative shares it
+        var buttonRow = UiObject("Buttons", content).GetComponent<RectTransform>();
+        buttonRow.anchorMin = new Vector2(0f, 0f); buttonRow.anchorMax = new Vector2(1f, 0f); buttonRow.pivot = new Vector2(0.5f, 0f);
+        buttonRow.anchoredPosition = Vector2.zero; buttonRow.sizeDelta = new Vector2(0f, ResultButtonRowHeight);
+        var bottom = new Vector2(0.5f, 0f);
+        var mapBtn = RaisedButton("MapButton", buttonRow, ButtonColour.Terracotta, "Map", bottom, Vector2.zero, new Vector2(230f, 92f));
+        var againBtn = RaisedButton("PlayAgainButton", buttonRow, ButtonColour.Green, "Play again", bottom, Vector2.zero, new Vector2(330f, 100f));
+        var nextBtn = RaisedButton("NextButton", buttonRow, ButtonColour.Green, "Next  >", bottom, Vector2.zero, new Vector2(270f, 92f), primary: true);
+        SetPivotKeepingPosition((RectTransform)mapBtn.transform, bottom, new Vector2(-320f, 4f));
+        SetPivotKeepingPosition((RectTransform)againBtn.transform, bottom, new Vector2(0f, 4f));
+        SetPivotKeepingPosition((RectTransform)nextBtn.transform, bottom, new Vector2(340f, 4f));
 
-        var rso = new SerializedObject(rw);
-        rso.FindProperty("panel").objectReferenceValue = panel.rectTransform;
-        rso.FindProperty("titleLabel").objectReferenceValue = title;
-        rso.FindProperty("scoreLabel").objectReferenceValue = score;
-        rso.FindProperty("bestLabel").objectReferenceValue = best;
-        rso.FindProperty("bonusLabel").objectReferenceValue = bonus;
-        rso.FindProperty("recordLabel").objectReferenceValue = record;
-        rso.FindProperty("playAgainButton").objectReferenceValue = againBtn;
-        rso.FindProperty("nextButton").objectReferenceValue = nextBtn;
-        rso.FindProperty("mapButton").objectReferenceValue = mapBtn;
-        rso.FindProperty("earnedSprite").objectReferenceValue = daisy.earned;
-        rso.FindProperty("unearnedSprite").objectReferenceValue = daisy.unearned;
-        var starsProp = rso.FindProperty("stars");
+        rwso.FindProperty("panel").objectReferenceValue = panelRoot;
+        rwso.FindProperty("titleLabel").objectReferenceValue = title;
+        rwso.FindProperty("scoreLabel").objectReferenceValue = score;
+        rwso.FindProperty("bestLabel").objectReferenceValue = best;
+        rwso.FindProperty("bonusLabel").objectReferenceValue = bonus;
+        rwso.FindProperty("recordRibbon").objectReferenceValue = ribbon.gameObject;
+        rwso.FindProperty("playAgainButton").objectReferenceValue = againBtn;
+        rwso.FindProperty("nextButton").objectReferenceValue = nextBtn;
+        rwso.FindProperty("mapButton").objectReferenceValue = mapBtn;
+        rwso.FindProperty("earnedSprite").objectReferenceValue = daisy.earned;
+        rwso.FindProperty("unearnedSprite").objectReferenceValue = daisy.unearned;
+        var starsProp = rwso.FindProperty("stars");
         starsProp.arraySize = LevelProgress.MaxStars;
         for (int i = 0; i < LevelProgress.MaxStars; i++) starsProp.GetArrayElementAtIndex(i).objectReferenceValue = stars[i];
-        rso.ApplyModifiedPropertiesWithoutUndo();
+        rwso.ApplyModifiedPropertiesWithoutUndo();
+        LayoutRebuilder.ForceRebuildLayoutImmediate(rows);
         rwGo.SetActive(false);
 
         //tutorial plank: the advice slot, only wakes up on tutorial levels. the holder covers the safe area so
@@ -383,13 +391,16 @@ public static partial class ContentBuilder
         var tutGo = UiObject("TutorialHints", safe);
         var tutRt = Rect(tutGo, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
         tutRt.offsetMin = Vector2.zero; tutRt.offsetMax = Vector2.zero;
-        var plank = AdvicePlank(tutGo.transform);
-        //Next sits inside the plank's right end; the hint fills the rest
-        var next = ButtonAt("NextButton", plank.transform, UiSprite("Button_Green"), "Next  >", new Vector2(1f, 0.5f), new Vector2(-142f, 0f), new Vector2(225f, 96f), 34);
-        var hintText = Label("Hint", plank.transform, "", 30, Ink, new Vector2(0.5f, 0.5f), new Vector2(-117f, 6f), new Vector2(405f, 150f));
+        var (plank, plankContent) = AdvicePlank(tutGo.transform);
+        //two columns inside the plank: the hint, a gutter, then Next
+        var next = RaisedButton("NextButton", plankContent, ButtonColour.Green, "Next  >", new Vector2(1f, 0.5f), Vector2.zero, TutorialNextFace, primary: true);
+        SetPivotKeepingPosition((RectTransform)next.transform, new Vector2(1f, 0.5f), Vector2.zero);
+        var hintBox = UiObject("HintBox", plankContent).GetComponent<RectTransform>();
+        Stretch(hintBox, Vector2.zero, new Vector2(-(TutorialNextFace.x + ColumnGutter), 0f));
+        var hintText = TextIn("Hint", hintBox, "", TextRole.Body);
         //skip the whole lesson: hangs under the plank's right end, out of the way of the slingshot
-        var skipAll = ButtonAt("SkipTutorialButton", tutGo.transform, UiSprite("Button_Terracotta"), "Skip tutorial", new Vector2(0.5f, 1f), new Vector2(AdvicePlankSize.x * 0.5f, AdvicePlankTop - AdvicePlankSize.y - 10f), new Vector2(330f, 93f), 33);
-        ((RectTransform)skipAll.transform).pivot = new Vector2(1f, 1f);
+        var skipAll = RaisedButton("SkipTutorialButton", tutGo.transform, ButtonColour.Terracotta, "Skip tutorial", new Vector2(0.5f, 1f), Vector2.zero, new Vector2(320f, 76f), labelSize: 32f);
+        SetPivotKeepingPosition((RectTransform)skipAll.transform, new Vector2(1f, 1f), new Vector2(AdvicePlankSize.x * 0.5f, AdvicePlankTop - AdvicePlankSize.y - 12f));
         //the pointing hand lives in the world so it can hover next to hogs and hens
         DestroyAllNamed("TutorialPointer");
         SpriteSheetImporter.ImportSingle("Assets/Art/UI/Pointer.png", 800f, new Vector2(0.17f, 0.15f));
@@ -401,13 +412,16 @@ public static partial class ContentBuilder
         ptr.enabled = false;
         var tut = tutGo.AddComponent<TutorialHints>();
         var tso = new SerializedObject(tut);
-        tso.FindProperty("panel").objectReferenceValue = plank.rectTransform;
+        tso.FindProperty("panel").objectReferenceValue = plank;
         tso.FindProperty("label").objectReferenceValue = hintText;
         tso.FindProperty("nextButton").objectReferenceValue = next;
-        tso.FindProperty("nextLabel").objectReferenceValue = next.GetComponentInChildren<Text>();
+        tso.FindProperty("nextLabel").objectReferenceValue = ButtonLabelOf(next);
         tso.FindProperty("skipTutorialButton").objectReferenceValue = skipAll;
         tso.FindProperty("pointer").objectReferenceValue = ptr;
         tso.ApplyModifiedPropertiesWithoutUndo();
+        var steps = tso.FindProperty("steps");
+        CheckTextFits(hintText, Enumerable.Range(0, steps.arraySize).Select(i => steps.GetArrayElementAtIndex(i).FindPropertyRelative("text").stringValue));
+        CheckTextFits(ButtonLabelOf(next), new[] { "Got it" });
 
         AddButtonSounds(canvas.transform);
 
@@ -462,18 +476,32 @@ public static partial class ContentBuilder
         var cardGo = UiObject("LevelCard", safe);
         var cardRt = Rect(cardGo, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
         cardRt.offsetMin = Vector2.zero; cardRt.offsetMax = Vector2.zero;
-        var cardPlank = AdvicePlank(cardGo.transform);
-        var cardTitle = Label("Title", cardPlank.transform, "", 36, Ink, new Vector2(0.5f, 0.5f), new Vector2(0f, 56f), new Vector2(640f, 44f));
-        var cardBlurb = Label("Blurb", cardPlank.transform, "", 30, Ink, new Vector2(0.5f, 0.5f), new Vector2(0f, -22f), new Vector2(640f, 108f));
+        var (cardPlank, cardContent) = AdvicePlank(cardGo.transform);
+        var titleBox = UiObject("TitleBox", cardContent).GetComponent<RectTransform>();
+        titleBox.anchorMin = new Vector2(0f, 1f); titleBox.anchorMax = Vector2.one; titleBox.pivot = new Vector2(0.5f, 1f);
+        titleBox.anchoredPosition = Vector2.zero; titleBox.sizeDelta = new Vector2(0f, AdviceTitleHeight);
+        var cardTitle = TextIn("Title", titleBox, "", TextRole.AdviceTitle);
+        var blurbBox = UiObject("BlurbBox", cardContent).GetComponent<RectTransform>();
+        Stretch(blurbBox, Vector2.zero, new Vector2(0f, -(AdviceTitleHeight + 6f)));
+        var cardBlurb = TextIn("Blurb", blurbBox, "", TextRole.Body);
+        var levels = LevelCatalogue.Load();
+        if (levels == null) throw new MissingReferenceException("BuildGameSceneUI: no LevelCatalogue to check the level cards against");
+        var cardLevels = Enumerable.Range(0, levels.Count).Select(levels.Get).Where(l => !l.isTutorial).ToList();
+        CheckTextFits(cardTitle, cardLevels.Select(l => l.title));
+        CheckTextFits(cardBlurb, cardLevels.Select(l => l.blurb));
         var card = cardGo.AddComponent<LevelCard>();
         var cso = new SerializedObject(card);
-        cso.FindProperty("panel").objectReferenceValue = cardPlank.rectTransform;
+        cso.FindProperty("panel").objectReferenceValue = cardPlank;
         cso.FindProperty("titleLabel").objectReferenceValue = cardTitle;
         cso.FindProperty("blurbLabel").objectReferenceValue = cardBlurb;
         cso.FindProperty("bossIntro").objectReferenceValue = intro;
         cso.ApplyModifiedPropertiesWithoutUndo();
 
         EnsureEventSystem();
+        ThrowIfLabelsOverflow("GameScene");
+        EditorSceneManager.MarkSceneDirty(scene);
+        EditorSceneManager.SaveScene(scene);
+        Debug.Log("ContentBuilder: GameScene UI built");        EnsureEventSystem();
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene);
         Debug.Log("ContentBuilder: GameScene UI built");
@@ -483,6 +511,7 @@ public static partial class ContentBuilder
 
     public static void BuildStartMenu()
     {
+        FitProblems.Clear();
         var scene = EditorSceneManager.OpenScene("Assets/Scenes/StartMenu.unity", OpenSceneMode.Single);
         EnsureCamera();
         EnsureEventSystem();
@@ -501,10 +530,14 @@ public static partial class ContentBuilder
         var safe = SafeRoot(canvas);
         var sign = ImageAt("TitleSign", safe, UiSprite("TitleSign"), new Vector2(0.5f, 1f), new Vector2(0f, -20f), new Vector2(1100f, 740f));
         sign.rectTransform.pivot = new Vector2(0.5f, 1f);
-        Label("Title", sign.transform, "Over The\nHedgehog", 96, Ink, new Vector2(0.5f, 0.5f), new Vector2(0f, -40f), new Vector2(800f, 300f));
+        //the board on the sign, between its ropes and the hedgehog carving
+        var titleBox = UiObject("TitleBox", sign.transform);
+        Rect(titleBox, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -40f), new Vector2(800f, 300f));
+        TextIn("Title", titleBox.GetComponent<RectTransform>(), "Over The\nHedgehog", TextRole.MenuTitle);
 
-        var play = ButtonAt("PlayButton", safe, UiSprite("Button_Green"), "Play", new Vector2(0.5f, 0f), new Vector2(0f, 150f), new Vector2(420f, 170f), 56);
-        var reset = ButtonAt("ResetButton", safe, UiSprite("Button_Terracotta"), "Reset progress", new Vector2(0f, 0f), new Vector2(150f, 50f), new Vector2(240f, 80f), 22);
+        //Play is the screen's main button; Reset progress is small and quiet, it wipes the save
+        var play = RaisedButton("PlayButton", safe, ButtonColour.Green, "Play", new Vector2(0.5f, 0f), new Vector2(0f, 150f), new Vector2(380f, 130f), primary: true, labelSize: 56f);
+        var reset = RaisedButton("ResetButton", safe, ButtonColour.Terracotta, "Reset progress", new Vector2(0f, 0f), new Vector2(180f, 50f), new Vector2(300f, 64f), labelSize: 26f);
 
         AddButtonSounds(canvas.transform);
         var menu = canvas.gameObject.AddComponent<StartMenu>();
@@ -514,6 +547,7 @@ public static partial class ContentBuilder
         so.FindProperty("resetProgressButton").objectReferenceValue = reset;
         so.ApplyModifiedPropertiesWithoutUndo();
 
+        ThrowIfLabelsOverflow("StartMenu");
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene);
         Debug.Log("ContentBuilder: StartMenu built");
@@ -541,10 +575,20 @@ public static partial class ContentBuilder
         pot.sprite = UiSprite("LevelNode");
         pot.preserveAspect = true;
         var btn = go.AddComponent<Button>();
-        var colors = btn.colors; colors.disabledColor = new Color(0.75f, 0.75f, 0.75f, 1f); btn.colors = colors;
+        //the pot grows and sinks as a whole; LevelNodeUI dulls locked pots itself
+        btn.transition = Selectable.Transition.None;
+        go.AddComponent<TapFeel>();
 
-        var number = Label("Number", go.transform, "1", 44, Cream, new Vector2(0.5f, 0.5f), new Vector2(0f, -22f), new Vector2(150f, 60f));
-        var bestT = Label("Best", go.transform, "0", 22, Ink, new Vector2(0.5f, 0f), new Vector2(0f, -76f), new Vector2(220f, 32f));
+        var numberBox = UiObject("NumberBox", go.transform);
+        Rect(numberBox, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -22f), new Vector2(120f, 60f));
+        var number = TextIn("Number", numberBox.GetComponent<RectTransform>(), "1", TextRole.NodeNumber);
+        //the best score on its own small tag under the daisies
+        const float scoreTagScale = 128f / 48f;
+        var bestTag = PieceImage("BestTag", go.transform, UiPiece.ScoreTag, scoreTagScale);
+        Rect(bestTag.gameObject, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, -64f), new Vector2(130f, 48f));
+        ShadowBehind(bestTag.rectTransform, UiPiece.ScoreTagShadow, scoreTagScale, 3f);
+        var bestT = TextIn("Best", TextArea("Area", bestTag.rectTransform, UiPiece.ScoreTag, scoreTagScale), "0", TextRole.MapScore);
+        CheckTextFits(bestT, new[] { $"{99999:N0}" });
         var badge = ImageAt("BossBadge", go.transform, UiSprite("Star"), new Vector2(1f, 1f), new Vector2(-10f, -10f), new Vector2(64f, 64f));
         //three daisies in a row just under the pot rim
         var nodeDaisy = DaisySprites();
@@ -560,6 +604,7 @@ public static partial class ContentBuilder
         so.FindProperty("unlockedSprite").objectReferenceValue = UiSprite("LevelNode");
         so.FindProperty("lockedSprite").objectReferenceValue = UiSprite("LevelNode_Locked");
         so.FindProperty("numberLabel").objectReferenceValue = number;
+        so.FindProperty("bestTag").objectReferenceValue = bestTag.gameObject;
         so.FindProperty("bestLabel").objectReferenceValue = bestT;
         so.FindProperty("bossBadge").objectReferenceValue = badge.gameObject;
         var nodeStarsProp = so.FindProperty("stars");
@@ -574,6 +619,7 @@ public static partial class ContentBuilder
 
     public static void BuildLevelMap()
     {
+        FitProblems.Clear();
         string path = "Assets/Scenes/LevelMap.unity";
         Scene scene;
         if (AssetDatabase.LoadAssetAtPath<SceneAsset>(path) != null)
@@ -628,12 +674,10 @@ public static partial class ContentBuilder
         }
 
         var safe = SafeRoot(canvas);
-        var back = ButtonAt("BackButton", safe, UiSprite("Button_Terracotta"), "<  Menu", new Vector2(0f, 1f), new Vector2(150f, -70f), new Vector2(240f, 90f), 30);
-        //heading on its own little plank so it reads over the busy painting
-        var headPlank = ImageAt("HeadingPlank", safe, UiSprite("Panel_Planks"), new Vector2(0.5f, 1f), new Vector2(0f, -70f), new Vector2(650f, 100f), false);
-        headPlank.type = Image.Type.Sliced;
-        headPlank.pixelsPerUnitMultiplier = 4f;
-        Label("Heading", headPlank.transform, "Pick a level", 48, Ink, new Vector2(0.5f, 0.5f), new Vector2(0f, 4f), new Vector2(600f, 80f));
+        var back = RaisedButton("BackButton", safe, ButtonColour.Terracotta, "<  Menu", new Vector2(0f, 1f), new Vector2(155f, -70f), new Vector2(250f, 76f));
+        //heading on its own little parchment so it reads over the busy painting
+        var (_, _, headContent) = ParchmentPanel("HeadingPlank", safe, new Vector2(0.5f, 1f), new Vector2(0f, -76f), new Vector2(650f, 120f), 4f);
+        TextIn("Heading", headContent, "Pick a level", TextRole.ScreenHeading);
 
         var hogSprite = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/SpriteSheets/Idle.png");
         var marker = ImageAt("HedgehogMarker", canvas.transform, hogSprite, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(120f, 110f));
@@ -650,6 +694,7 @@ public static partial class ContentBuilder
         so.FindProperty("scroll").objectReferenceValue = scroll;
         so.ApplyModifiedPropertiesWithoutUndo();
 
+        ThrowIfLabelsOverflow("LevelMap");
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene);
         Debug.Log("ContentBuilder: LevelMap built");
@@ -680,6 +725,7 @@ public static partial class ContentBuilder
         VerifyBlockSets();
         SkinBlockSets();
         BuildLevels();
+        ImportUiPieces();
         BuildStartMenu();
         BuildLevelMap();
         BuildGameSceneUI();

@@ -1,7 +1,7 @@
 using System;
 using DG.Tweening;
+using TMPro;
 using UnityEngine;
-using UnityEngine.UI;
 
 //the level's name and its one idea on the advice plank as the level opens. it stays up until the first press
 //anywhere: grabbing the pouch counts, and that same press still starts the aim. boss levels wait for the
@@ -9,8 +9,8 @@ using UnityEngine.UI;
 public class LevelCard : MonoBehaviour
 {
     [SerializeField] private RectTransform panel;
-    [SerializeField] private Text titleLabel;
-    [SerializeField] private Text blurbLabel;
+    [SerializeField] private TMP_Text titleLabel;
+    [SerializeField] private TMP_Text blurbLabel;
     [SerializeField] private BossIntro bossIntro;
 
     [Header("Motion")]
@@ -49,7 +49,8 @@ public class LevelCard : MonoBehaviour
 
     void Update()
     {
-        if (_open && Input.GetMouseButtonDown(0)) Close();
+        //the level can also end without a press reaching here (the results take the screen): the card never stays under them
+        if (_open && (Input.GetMouseButtonDown(0) || GameManager.Instance.IsOver)) Close();
     }
 
     void Open()

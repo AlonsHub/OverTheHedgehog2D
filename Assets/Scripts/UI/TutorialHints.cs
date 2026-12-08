@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using DG.Tweening;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -20,9 +21,9 @@ public class TutorialHints : MonoBehaviour
     }
 
     [SerializeField] private RectTransform panel;
-    [SerializeField] private Text label;
+    [SerializeField] private TMP_Text label;
     [SerializeField] private Button nextButton;
-    [SerializeField] private Text nextLabel;
+    [SerializeField] private TMP_Text nextLabel;
     [SerializeField] private Button skipTutorialButton;
     [Tooltip("World-space pointing hand, fingertip at its pivot")]
     [SerializeField] private SpriteRenderer pointer;

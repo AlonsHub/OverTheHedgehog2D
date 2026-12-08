@@ -1,12 +1,13 @@
+using TMPro;
 using UnityEngine;
-using UnityEngine.UI;
 
-//shows how many hogs are still to be thrown: the ones waiting in the stock plus the one on the thrower
+//shows how many hogs are still to be thrown: the ones waiting in the stock plus the one on the thrower. the tag it
+//sits on carries a hog icon, so the label is just the number
 public class HogCounterHUD : MonoBehaviour
 {
     [SerializeField] private Thrower thrower;
-    [SerializeField] private Text label;
-    [SerializeField] private string format = "Hogs: {0}";
+    [SerializeField] private TMP_Text label;
+    [SerializeField] private string format = "{0}";
 
     private int _shown = -1;
 
