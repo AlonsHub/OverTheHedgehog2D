@@ -71,6 +71,22 @@ Terracotta pebble dots (`Assets/Art/Thrower/AimDot_Tile.png`, brown outline, upp
 ## UI (when it comes up)
 Same world materials: rounded wooden plank panels with jute-rope hangers, cream parchment for text areas, daisy/leaf corner accents, chunky rounded buttons in terracotta or leaf green with the same brown outline. Font feel: soft rounded sans or a friendly hand-lettered display face. No glossy, glassy, neon, or sci-fi UI.
 
+### UI redesign (agreed with the AD, 2026-12-08)
+Goal from the producer: less flat, every text inside its background, buttons alive. Depth comes from painted bevels, restrained soft shadows and physical button travel, never from extra shine.
+
+- **Keep:** flower-pot node, locked pot, pointer hand, boss star, daisy/bud icons, title sign, map painting.
+- **Redraw:** both buttons as a raised **face** (no baked daisy, plain stretchable middle) on a **base** made by script from the face's own alpha (lip green `#2F5E17`, terracotta `#8A3F1F`, `#3B2314` outline kept inside the silhouette, subtle bottom darkening). Face sits up by 12% of its height; a press slides it down to leave about 2% of lip; the hit area never moves.
+- **Retouch:** the plank panel becomes a quiet cream parchment field inside the same rope frame; the painted corner daisies go, the small upper-left leaves stay.
+- **New:** poppy-red "New record!" ribbon, one shared cream HUD tag (hog-head icon cut from the Idle sheet, daisy reused; "Score" stays as a word, a daisy alone means level rating), a small cream map score tag. No corner decorations for now.
+- **Slices (left/right/top/bottom, final canvas):** button face and base 768×256, 128/128/64/64, text inset 144 h / 48 v. Ribbon 768×192, 144/144/48/48, label in the central 480×96. HUD tag 512×192, 80/80/48/48. Map score tag 384×128, 48/48/32/32, text inset 56 h / 28 v. Panel 1024×768, 128 all round.
+- **Text safe areas** are stored once per reusable component (slice borders protect art, they don't define text padding); every label lays out inside them.
+- **Shadows** are a separate soft graphic in code: `#3B2314` ~25%, 10 px down, 14–18 px soft for panels; smaller for buttons. Bake only bevel and contact shading.
+- **Text (TextMeshPro, Fredoka in a heavier weight for headings and buttons; sizes at the 1080 reference):**
+  menu title `#FFF4D8→#EBCB8A`, outline `#3B2314` 0.20, 96 · screen heading `#704522→#3B2314`, outline `#F3E9D2` 0.04, 48 · panel title same, 56 results / 38 advice · body solid `#3B2314`, no outline, 32 · button label `#FFF8E7→#F0D39A`, outline `#3B2314` 0.16, 40 (menu Play 56) · HUD numbers `#704522→#3B2314`, no outline, 44 · ribbon `#FFF8E7→#F3E9D2`, outline `#7A3020` 0.12, 32 · map scores solid brown 28 · results score 48.
+  Underlay `#3B2314`: menu title, buttons, ribbon 45% (0, −0.35) soft 0.25; other headings 20% (0, −0.15) soft 0.20; body and HUD none. Auto-fit only 90–100% of the size: copy that doesn't fit gets a bigger box, never smaller body text.
+- **Motion:** press 70–90 ms; release 160–200 ms, at most 3% squash; hover lift 2–3 px. Only the screen's main button (menu Play; results Next, else Play again; tutorial Next) breathes ±1.5% over ~3 s with an occasional faint warm sweep.
+- **Layout:** results suppress the level card and tutorial plank and keep separate rows for title, ribbon, daisies, scores and buttons (nothing decorative in the button row). Tutorial hint and Next get separate columns with a gutter. Map pot, number, daisies and score tag are one group that never touches its neighbours. Reset progress stays visually secondary. Check the narrowest supported landscape ratio, not just 16:9.
+
 ## Do / Don't
 - Do: warm sunlight, soft blur in the background, one cute detail per prop, consistent brown outlines, transparent PNGs.
 - Don't: pure black lines, harsh specular highlights, gradients-only flat vector look, metal/industrial materials, gore/damage textures, baked ground shadows, text in sprites, mixing pixel-art with painted assets.

@@ -1,31 +1,31 @@
 # Art Director bridge
 
-Lets Claude Code consult ChatGPT as the project's Art Director and request generated 2D assets.
+Lets Claude Code consult Codex as the project's Art Director and have it draw 2D assets. No API key: the tool runs
+the Codex CLI (on the path, or the copy inside the Codex app) with the machine's own Codex login.
 
 ## One-time setup
-1. Create an API key at https://platform.openai.com/api-keys and add billing.
-2. Set it as a **user** environment variable (never paste it in chat or commit it):
-   PowerShell:  [Environment]::SetEnvironmentVariable("OPENAI_API_KEY", "sk-...", "User")
-3. Fully restart VS Code so the new variable is picked up.
-4. Fill in Tools/ArtDirector/STYLE_GUIDE.md.
+1. Install the Codex app (or `npm i -g @openai/codex`) and log in with `codex login`.
+2. Keep Tools/ArtDirector/STYLE_GUIDE.md current: Codex reads it on every request.
+3. `--screen` keying needs Python with numpy, scipy and Pillow (the studio's `~/.studio/tools/chroma-key.py`).
 
 ## Commands
-node Tools/ArtDirector/artdirector.mjs direct "Give me a palette and shape language for the shop UI"
-node Tools/ArtDirector/artdirector.mjs image "<prompt>" --out Assets/Art/Generated/coin.png --size 1024x1024 --transparent
+    node Tools/ArtDirector/artdirector.mjs direct "Give me a palette and shape language for the shop UI"
+    node Tools/ArtDirector/artdirector.mjs direct "Review these screens" --images shot1.png,shot2.png --thread scratch/ui.thread
+    node Tools/ArtDirector/artdirector.mjs image "<prompt>" --out Assets/Art/Generated/coin.png --screen green
 
-`direct` can look at pictures and hold a conversation across calls:
-
-    node Tools/ArtDirector/artdirector.mjs direct "Review these screens" --images shot1.png,shot2.png --thread ui-redesign.json
-
-`--images` attaches PNG/JPG files to that turn; `--thread` replays the earlier turns stored in the file and appends
-the new question and answer to it (keep thread files out of the repo: they hold the pictures as base64).
+- `direct` never changes files. `--images` attaches pictures; `--thread <file>` keeps one conversation going (the
+  file holds Codex's session id; keep it out of the repo).
+- `image --screen green|magenta` draws on a flat chroma screen and keys it to a transparent PNG. Use **magenta for
+  anything that has green in it** (buttons, leaves, the hogs' garden props), green otherwise. Leave `--screen` off for
+  opaque backgrounds. The generator never honours an exact size: trim and resample afterwards.
+- One Codex run takes a few minutes; run it in the background.
 
 ## Keeping new sprites on-model (use --ref)
 Plain text-to-image drifts into plush/clay/3D looks. Passing an existing sheet as a reference keeps the
 outlines, shading and proportions consistent:
 
     node Tools/ArtDirector/artdirector.mjs image "<prompt: 'Redraw the attached sheet ... EXCEPT ...'>" \
-      --out Assets/Art/Hogs/X/X_Idle.png --size 1024x1024 --transparent --ref Assets/Art/SpriteSheets/Idle.png
+      --out Assets/Art/Hogs/X/X_Idle.png --screen magenta --ref Assets/Art/SpriteSheets/Idle.png
 
 Several refs are allowed (`--ref a.png,b.png`): pass the pose sheet first and the recolored character second,
 and say "FIRST"/"SECOND" in the prompt.
@@ -47,6 +47,3 @@ and say "FIRST"/"SECOND" in the prompt.
   (grids come out slightly uneven); `ImportGrid` for scattered frames (particle bursts); `ImportSingle` for
   single sprites. `ContentBuilder` (menu *Over The Hedgehog > Build > Everything*) rebuilds clips, controllers,
   prefabs, VFX, block sets, levels and scenes from the imported art.
-- Rate limit is ~5 images/minute: generate sequentially.
-- The key lives in the User environment; in a fresh PowerShell:
-  `$env:OPENAI_API_KEY = [Environment]::GetEnvironmentVariable("OPENAI_API_KEY","User")`
