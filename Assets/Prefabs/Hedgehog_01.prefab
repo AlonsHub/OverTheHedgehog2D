@@ -232,6 +232,7 @@ MonoBehaviour:
   killY: -15
   impactSound: hog_impact
   popSound: hog_pop
+  blowAwayDelay: 2
   popVelocity: {x: -3, y: 8}
   popDepthSpeed: 6
   towardCameraChance: 0.6
@@ -239,3 +240,7 @@ MonoBehaviour:
   popDuration: 1.5
   popFadeFraction: 0.3
   popRandomness: 0.35
+  hopLength: 0.45
+  hopHeight: 0.12
+  hopSquash: 0.08
+  waddleTilt: 5
