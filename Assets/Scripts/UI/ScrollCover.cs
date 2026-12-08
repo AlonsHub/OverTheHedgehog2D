@@ -1,13 +1,17 @@
 using UnityEngine;
 using UnityEngine.UI;
 
-//sizes a scroll view's content picture so it always covers the viewport at the picture's own aspect: full width
-//and taller than the screen on wide screens (the ScrollRect then scrolls it up and down), full height and cropped
-//at the sides, centred, on narrow ones. it drives only the size, anchors and pivot; the ScrollRect owns the position
+//sizes a scroll view's content picture at its own aspect so it always covers the viewport and is never drawn smaller
+//than minPixelScale canvas units per picture pixel, so things placed on the picture stay the same distance apart on
+//every screen shape. wherever it is bigger than the viewport the ScrollRect scrolls it. it drives only the size,
+//anchors and pivot; the ScrollRect owns the position
 [ExecuteAlways]
 [RequireComponent(typeof(Image))]
 public class ScrollCover : MonoBehaviour
 {
+    [Tooltip("The fewest canvas units each picture pixel is drawn at, whatever the screen's shape")]
+    [SerializeField] private float minPixelScale;
+
     RectTransform _rect;
     RectTransform _viewport;
     Image _picture;
@@ -19,10 +23,10 @@ public class ScrollCover : MonoBehaviour
         _rect = (RectTransform)transform;
         _picture = GetComponent<Image>();
         _viewport = transform.parent as RectTransform;
-        if (_viewport == null || _picture.sprite == null)
+        if (_viewport == null || _picture.sprite == null || minPixelScale <= 0f)
         {
             enabled = false;
-            throw new System.InvalidOperationException($"ScrollCover on {name} needs a sprite on its Image and must sit under the scroll view's viewport");
+            throw new System.InvalidOperationException($"ScrollCover on {name} needs a sprite on its Image, a min pixel scale above 0 (it is {minPixelScale}) and must sit under the scroll view's viewport");
         }
         _tracker.Add(this, _rect, DrivenTransformProperties.Anchors | DrivenTransformProperties.Pivot | DrivenTransformProperties.SizeDelta);
         Refresh();
@@ -40,8 +44,8 @@ public class ScrollCover : MonoBehaviour
         Vector2 view = _viewport.rect.size;
         _coveredSize = view;
         float aspect = _picture.sprite.rect.width / _picture.sprite.rect.height;
-        float width = Mathf.Max(view.x, view.y * aspect);
-        //top-centre, so a fresh map starts at the top and a narrow screen crops both sides evenly
+        float width = Mathf.Max(view.x, view.y * aspect, _picture.sprite.rect.width * minPixelScale);
+        //top-centre, so a fresh map starts at the top and the sides are cropped evenly
         _rect.anchorMin = _rect.anchorMax = new Vector2(0.5f, 1f);
         _rect.pivot = new Vector2(0.5f, 1f);
         _rect.sizeDelta = new Vector2(width, width / aspect);

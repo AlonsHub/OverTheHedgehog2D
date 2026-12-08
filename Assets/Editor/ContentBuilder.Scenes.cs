@@ -562,6 +562,10 @@ public static partial class ContentBuilder
         new Vector2(790, 870), new Vector2(580, 770), new Vector2(530, 630),
         new Vector2(640, 515), new Vector2(765, 435), new Vector2(825, 355),
     };
+    //the painting is never drawn smaller than this many canvas units per painting pixel: the stones are close, and
+    //below it a pot group covers its neighbour (the AD's sizing, 2026-12-08: 1.8x the 16:9 cover scale of 1.25)
+    const float MapMinPixelScale = 2.25f;
+    const float NodePotSize = 110f;
 
     static GameObject BuildLevelNodePrefab()
     {
@@ -570,7 +574,7 @@ public static partial class ContentBuilder
 
         var go = new GameObject("LevelNode", typeof(RectTransform));
         go.layer = LayerMask.NameToLayer("UI");
-        Rect(go, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(150f, 150f));
+        Rect(go, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(NodePotSize, NodePotSize));
         var pot = go.AddComponent<Image>();
         pot.sprite = UiSprite("LevelNode");
         pot.preserveAspect = true;
@@ -580,21 +584,22 @@ public static partial class ContentBuilder
         go.AddComponent<TapFeel>();
 
         var numberBox = UiObject("NumberBox", go.transform);
-        Rect(numberBox, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -22f), new Vector2(120f, 60f));
+        Rect(numberBox, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -16f), new Vector2(100f, 60f));
         var number = TextIn("Number", numberBox.GetComponent<RectTransform>(), "1", TextRole.NodeNumber);
         //the best score on its own small tag under the daisies
         const float scoreTagScale = 128f / 48f;
         var bestTag = PieceImage("BestTag", go.transform, UiPiece.ScoreTag, scoreTagScale);
-        Rect(bestTag.gameObject, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, -64f), new Vector2(130f, 48f));
+        Rect(bestTag.gameObject, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, -58f), new Vector2(130f, 48f));
         ShadowBehind(bestTag.rectTransform, UiPiece.ScoreTagShadow, scoreTagScale, 3f);
         var bestT = TextIn("Best", TextArea("Area", bestTag.rectTransform, UiPiece.ScoreTag, scoreTagScale), "0", TextRole.MapScore);
         CheckTextFits(bestT, new[] { $"{99999:N0}" });
-        var badge = ImageAt("BossBadge", go.transform, UiSprite("Star"), new Vector2(1f, 1f), new Vector2(-10f, -10f), new Vector2(64f, 64f));
+        //inside the pot's top-right corner so it never reaches a neighbouring pot
+        var badge = ImageAt("BossBadge", go.transform, UiSprite("Star"), new Vector2(1f, 1f), new Vector2(-20f, -20f), new Vector2(40f, 40f));
         //three daisies in a row just under the pot rim
         var nodeDaisy = DaisySprites();
         var nodeStars = new Image[LevelProgress.MaxStars];
         for (int i = 0; i < LevelProgress.MaxStars; i++)
-            nodeStars[i] = ImageAt($"Star_{i + 1}", go.transform, nodeDaisy.earned, new Vector2(0.5f, 0f), new Vector2((i - 1) * 46f, -16f), new Vector2(38f, 38f));
+            nodeStars[i] = ImageAt($"Star_{i + 1}", go.transform, nodeDaisy.earned, new Vector2(0.5f, 0f), new Vector2((i - 1) * 34f, -16f), new Vector2(28f, 28f));
 
         AddButtonSounds(go.transform);
         var node = go.AddComponent<LevelNodeUI>();
@@ -640,8 +645,8 @@ public static partial class ContentBuilder
         var canvas = MakeCanvas("Canvas");
         var mapSprite = UiSprite("LevelMap_Bg");
 
-        //the painting is a scroll view's content: on screens wider than the painting it is taller than the
-        //screen, and the player scrolls the path up and down. the view covers the whole canvas
+        //the painting is a scroll view's content, drawn bigger than the screen so the stones sit far enough apart;
+        //the player drags it around. the view covers the whole canvas
         var scrollGo = UiObject("MapScroll", canvas.transform);
         var scrollRt = Rect(scrollGo, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
         scrollRt.offsetMin = Vector2.zero; scrollRt.offsetMax = Vector2.zero;
@@ -654,11 +659,16 @@ public static partial class ContentBuilder
         map.raycastTarget = true; //drags anywhere on the painting scroll it
         if (mapSprite.rect.size != MapPaintingSize)
             throw new System.InvalidOperationException($"BuildLevelMap: the map painting is {mapSprite.rect.size}, the stones are placed for {MapPaintingSize}");
+        //ScrollCover checks its scale when enabled, so the painting stays off until it is set
+        mapGo.SetActive(false);
         var cover = mapGo.AddComponent<ScrollCover>();
-        cover.Refresh();
+        var coverSo = new SerializedObject(cover);
+        coverSo.FindProperty("minPixelScale").floatValue = MapMinPixelScale;
+        coverSo.ApplyModifiedPropertiesWithoutUndo();
+        mapGo.SetActive(true);
         scroll.viewport = scrollRt;
         scroll.content = map.rectTransform;
-        scroll.horizontal = false;
+        scroll.horizontal = true;
         scroll.vertical = true;
         scroll.movementType = ScrollRect.MovementType.Clamped;
         scroll.inertia = true;

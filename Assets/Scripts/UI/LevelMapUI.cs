@@ -11,7 +11,7 @@ public class LevelMapUI : MonoBehaviour
     [SerializeField] private LevelNodeUI nodePrefab;
     [SerializeField] private Button backButton;
     [SerializeField] private RectTransform hedgehogMarker;
-    [Tooltip("Scrolls the painting up and down on screens wider than it")]
+    [Tooltip("Scrolls the painting wherever it is bigger than the screen")]
     [SerializeField] private ScrollRect scroll;
 
     ScrollCover _cover;
@@ -53,7 +53,7 @@ public class LevelMapUI : MonoBehaviour
         RectTransform furthestStone = nodeAnchors[Mathf.Min(furthest, nodeAnchors.Length - 1)];
         hedgehogMarker.SetParent(furthestStone, false);
         //to the left of the pot at its base, clear of the daisies under the pot above
-        hedgehogMarker.anchoredPosition = new Vector2(-105f, 6f);
+        hedgehogMarker.anchoredPosition = new Vector2(-85f, 6f);
         hedgehogMarker.SetAsLastSibling();
         hedgehogMarker.DOAnchorPosY(16f, 0.9f).SetEase(Ease.InOutSine).SetLoops(-1, LoopType.Yoyo).SetLink(hedgehogMarker.gameObject);
 
@@ -67,11 +67,12 @@ public class LevelMapUI : MonoBehaviour
         _cover.Refresh();
         Canvas.ForceUpdateCanvases();
         RectTransform content = scroll.content;
-        float overflow = content.rect.height - scroll.viewport.rect.height;
-        if (overflow <= 0f) return; //the whole path already fits: nothing to scroll
-        //the stone's height above the painting's bottom edge
-        float stoneY = content.InverseTransformPoint(stone.position).y - content.rect.yMin;
-        float viewHalf = scroll.viewport.rect.height * 0.5f;
-        scroll.verticalNormalizedPosition = Mathf.Clamp01((stoneY - viewHalf) / overflow);
+        Rect view = scroll.viewport.rect;
+        //the stone's distance from the painting's bottom-left corner
+        Vector2 stoneAt = (Vector2)content.InverseTransformPoint(stone.position) - content.rect.min;
+        Vector2 overflow = content.rect.size - view.size;
+        //an axis where the whole painting already fits has nothing to scroll
+        if (overflow.x > 0f) scroll.horizontalNormalizedPosition = Mathf.Clamp01((stoneAt.x - view.width * 0.5f) / overflow.x);
+        if (overflow.y > 0f) scroll.verticalNormalizedPosition = Mathf.Clamp01((stoneAt.y - view.height * 0.5f) / overflow.y);
     }
 }
